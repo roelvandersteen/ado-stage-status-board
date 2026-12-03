@@ -84,7 +84,6 @@ select { padding: 5px 8px; font-weight: 600; min-width: 80px; }
 .button { padding: 5px 12px; cursor: pointer; }
 .button:hover { border-color: var(--muted); }
 .button-primary { background: var(--running); border-color: var(--running); color: #fff; }
-.button-quiet { border-color: transparent; color: var(--muted); }
 
 select:focus-visible, textarea:focus-visible, .button:focus-visible, .tile:focus-visible {
   outline: 2px solid var(--focus);
@@ -92,7 +91,6 @@ select:focus-visible, textarea:focus-visible, .button:focus-visible, .tile:focus
 }
 
 .toolbar-status { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.toolbar-user { display: flex; align-items: center; gap: 6px; }
 
 .summary { display: flex; gap: 10px; }
 .summary-item { display: inline-flex; align-items: center; gap: 4px; }

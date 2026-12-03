@@ -5,16 +5,15 @@ namespace AdoStageStatusBoard.Tests.Web.Security;
 public sealed class SecurityHeadersMiddlewareTests
 {
     [Theory]
-    [InlineData(null, "form-action 'self' https://login.microsoftonline.com;")]
-    [InlineData("https://login.microsoftonline.us/", "form-action 'self' https://login.microsoftonline.us;")]
-    public void BuildContentSecurityPolicy_IdentityInstance_AllowsOnlyThatFormTarget(string? instance, string expected)
+    [InlineData("default-src 'self';")]
+    [InlineData("script-src 'self';")]
+    [InlineData("connect-src 'self';")]
+    [InlineData("form-action 'self';")]
+    [InlineData("frame-ancestors 'none'")]
+    public void ContentSecurityPolicy_OnlyAllowsOwnOrigin(string directive)
     {
-        // Act
-        string policy = SecurityHeadersMiddleware.BuildContentSecurityPolicy(instance);
-
-        // Assert
-        Assert.Contains(expected, policy);
-        Assert.Contains("script-src 'self';", policy);
-        Assert.DoesNotContain("unsafe-inline", policy);
+        // Act & Assert
+        Assert.Contains(directive, SecurityHeadersMiddleware.ContentSecurityPolicy);
+        Assert.DoesNotContain("unsafe-inline", SecurityHeadersMiddleware.ContentSecurityPolicy);
     }
 }

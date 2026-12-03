@@ -14,7 +14,7 @@ implementing anything non-trivial.
 AdoStageStatusBoard.slnx
 ├── src/
 │   ├── AdoStageStatusBoard.Core/  # Pure logic: URL parsing, stage matching, state mapping. No infrastructure packages.
-│   └── AdoStageStatusBoard.Web/   # Host: Entra auth, ADO client, refresh scheduler, minimal APIs, static board page
+│   └── AdoStageStatusBoard.Web/   # Host: ADO client (PAT), refresh scheduler, minimal APIs, static board page
 └── tests/
     └── AdoStageStatusBoard.Tests/ # xUnit v3 (MTP), NSubstitute
 ```
@@ -36,7 +36,8 @@ AdoStageStatusBoard.slnx
 - Use `record` for DTOs and value objects; primary constructors for DI.
 - Repeated string values go into constants; prefer `nameof(...)` where it expresses the value.
 - Frontend: static files in `wwwroot`, vanilla ES modules, no build pipeline, no inline scripts (CSP).
-- Credentials (client secret, tokens) never reach the browser, logs or committed config.
+- The Azure DevOps personal access token (`AzureDevOps:Pat`) never reaches the browser, logs or committed config.
+  There is no sign-in: the board is localhost-only, guarded by `AllowedHosts` host filtering.
 
 ## Tests
 

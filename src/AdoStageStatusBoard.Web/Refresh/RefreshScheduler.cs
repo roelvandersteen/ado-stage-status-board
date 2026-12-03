@@ -5,8 +5,8 @@ namespace AdoStageStatusBoard.Web.Refresh;
 
 /// <summary>
 /// Ticks every second and refreshes the tracked runs that are due. Browsers never trigger Azure DevOps calls; only this
-/// scheduler does. Each user gets at most <see cref="MaxConcurrentPerUser" /> calls in flight, and a user whose calls
-/// Azure DevOps has paused (<c>Retry-After</c>) is skipped until the pause ends.
+/// scheduler does. At most <see cref="MaxConcurrent" /> calls are in flight, and nothing is refreshed while Azure DevOps
+/// has paused the board (<c>Retry-After</c>).
 /// </summary>
 public sealed class RefreshScheduler(
     RunTracker runTracker,
@@ -15,17 +15,21 @@ public sealed class RefreshScheduler(
     TimeProvider timeProvider,
     ILogger<RefreshScheduler> logger) : BackgroundService
 {
-    internal const int MaxConcurrentPerUser = 4;
+    internal const int MaxConcurrent = 4;
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
 
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _userGates = new();
+    private readonly SemaphoreSlim _gate = new(MaxConcurrent);
     private readonly ConcurrentDictionary<Task, byte> _pending = new();
 
     /// <summary>Starts refreshing every due run and returns a task that completes when those refreshes are done.</summary>
     internal Task RefreshDueAsync(CancellationToken cancellationToken)
     {
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        IReadOnlyList<TrackedRun> due = runTracker.TakeDue(user => rateLimitTracker.GetStatus(user).PausedUntil > now);
+        if (rateLimitTracker.GetStatus().PausedUntil > timeProvider.GetUtcNow())
+        {
+            return Task.CompletedTask;
+        }
+
+        IReadOnlyList<TrackedRun> due = runTracker.TakeDue();
         return Task.WhenAll(due.Select(run => RefreshOneAsync(run, cancellationToken)));
     }
 
@@ -52,11 +56,9 @@ public sealed class RefreshScheduler(
 
     private async Task RefreshOneAsync(TrackedRun run, CancellationToken cancellationToken)
     {
-        SemaphoreSlim gate = _userGates.GetOrAdd(run.UserKey, _ => new SemaphoreSlim(MaxConcurrentPerUser));
-
         try
         {
-            await gate.WaitAsync(cancellationToken);
+            await _gate.WaitAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -87,7 +89,7 @@ public sealed class RefreshScheduler(
         }
         finally
         {
-            gate.Release();
+            _gate.Release();
         }
     }
 }

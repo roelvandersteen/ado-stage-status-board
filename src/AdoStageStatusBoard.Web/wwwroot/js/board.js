@@ -20,18 +20,13 @@ const elements = {
   summary: document.getElementById('summary'),
   throttle: document.getElementById('throttle'),
   updated: document.getElementById('updated'),
-  userName: document.getElementById('user-name'),
-  signOut: document.getElementById('sign-out'),
 };
 
 let selection = readSelection(window.location.search);
-let antiforgeryToken = null;
 let lastBoard = null;
 let pollTimer = null;
 
-class SessionExpiredError extends Error {}
-
-async function start() {
+function start() {
   elements.environment.value = selection.environment;
   elements.region.value = selection.region;
   elements.urls.value = selection.urls.join('\n');
@@ -41,18 +36,10 @@ async function start() {
   elements.region.addEventListener('change', onFilterChanged);
   elements.editUrls.addEventListener('click', () => setEditorOpen(elements.urlEditor.hidden));
   elements.applyUrls.addEventListener('click', onApplyUrls);
-  elements.signOut.addEventListener('click', signOut);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refresh();
   });
   window.setInterval(renderClock, CLOCK_INTERVAL_MS);
-
-  try {
-    await loadUser();
-  } catch (error) {
-    handleError(error);
-    return;
-  }
 
   render();
   refresh();
@@ -83,15 +70,6 @@ function setEditorOpen(open) {
   if (open) elements.urls.focus();
 }
 
-async function loadUser() {
-  const response = await fetch('/api/me', { credentials: 'same-origin' });
-  if (response.status === 401) throw new SessionExpiredError();
-  if (!response.ok) throw new Error(`Loading the user failed (${response.status}).`);
-  const me = await response.json();
-  antiforgeryToken = me.antiforgeryToken;
-  elements.userName.textContent = me.name;
-}
-
 /** Polls while the page is visible. A hidden page stops polling, so the server stops refreshing its runs. */
 async function refresh() {
   window.clearTimeout(pollTimer);
@@ -103,64 +81,27 @@ async function refresh() {
     }
     showMessage(null);
   } catch (error) {
-    handleError(error);
-    if (error instanceof SessionExpiredError) return;
+    showMessage(error.message ?? String(error));
   }
 
   render();
   pollTimer = window.setTimeout(refresh, POLL_INTERVAL_MS);
 }
 
-async function fetchBoard(urls, retried = false) {
+async function fetchBoard(urls) {
   const response = await fetch('/api/board', {
     method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ urls }),
   });
 
-  if (response.status === 401) throw new SessionExpiredError();
-  if (response.status === 400 && !retried) {
-    // The anti-forgery token may belong to an earlier session; fetch a fresh one once.
-    await loadUser();
-    return fetchBoard(urls, true);
-  }
   if (!response.ok) throw new Error(`The board could not be loaded (${response.status}).`);
   return response.json();
 }
 
-/** A real form post, so the browser follows the sign-out redirect to Entra. */
-function signOut() {
-  const form = document.createElement('form');
-  form.method = 'post';
-  form.action = '/account/signout';
-  const token = document.createElement('input');
-  token.type = 'hidden';
-  token.name = '__RequestVerificationToken';
-  token.value = antiforgeryToken;
-  form.append(token);
-  document.body.append(form);
-  form.submit();
-}
-
-function handleError(error) {
-  if (error instanceof SessionExpiredError) {
-    const signIn = document.createElement('a');
-    signIn.href = `/account/signin?returnUrl=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-    signIn.textContent = 'Sign in again';
-    showMessage('Your session has expired. ', signIn);
-    return;
-  }
-
-  showMessage(error.message ?? String(error));
-}
-
-function showMessage(text, link) {
-  elements.message.replaceChildren();
+function showMessage(text) {
+  elements.message.textContent = text ?? '';
   elements.message.hidden = !text;
-  if (!text) return;
-  elements.message.append(text);
-  if (link) elements.message.append(link);
 }
 
 function render() {
