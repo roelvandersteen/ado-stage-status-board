@@ -125,7 +125,8 @@ public sealed class AuthenticationTests(BoardWebApplicationFactory factory) : IC
         HttpResponseMessage response = await CreateClient().GetAsync("/health/live", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(SecurityHeadersMiddleware.ContentSecurityPolicy, response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(SecurityHeadersMiddleware.BuildContentSecurityPolicy("https://login.microsoftonline.com/"),
+            response.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
     }
