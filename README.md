@@ -14,3 +14,7 @@ dotnet test
 ```
 
 Requires the .NET 10 SDK. Tests run on Microsoft.Testing.Platform (xUnit v3).
+
+## License
+
+[MIT-0](LICENSE)
