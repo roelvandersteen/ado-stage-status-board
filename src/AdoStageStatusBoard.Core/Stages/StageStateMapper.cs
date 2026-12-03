@@ -15,7 +15,7 @@ public static class StageStateMapper
     /// Maps a stage record to a tile state. A stage that is not completed but has an approval in progress
     /// anywhere below it (stage → checkpoint → approval) is waiting for approval.
     /// </summary>
-    internal static StageState Map(TimelineRecord stage, IReadOnlyCollection<TimelineRecord> records)
+    public static StageState Map(TimelineRecord stage, IReadOnlyCollection<TimelineRecord> records)
     {
         if (stage.State == TimelineRecordState.Completed)
         {
