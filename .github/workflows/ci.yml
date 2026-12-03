@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_NOLOGO: "true"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so MinVer can resolve version tags.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore AdoStageStatusBoard.slnx
+
+      - name: Build
+        run: dotnet build AdoStageStatusBoard.slnx --no-restore --configuration Release
+
+      # Microsoft.Testing.Platform: everything after `--` goes to the test host.
+      # Exit code 8 means zero tests ran, which must never pass as green.
+      - name: Test
+        run: >
+          dotnet test --solution AdoStageStatusBoard.slnx --no-build --configuration Release
+          -- --results-directory "$GITHUB_WORKSPACE/TestResults"
+          --report-xunit-trx
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/
