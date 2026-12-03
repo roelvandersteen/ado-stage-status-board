@@ -1,0 +1,23 @@
+{
+  "_links": { "web": { "href": "https://dev.azure.com/contoso/Payments/_build/results?buildId=1234" } },
+  "id": 1234,
+  "buildNumber": "20261203.4",
+  "status": "inProgress",
+  "queueTime": "2026-12-03T08:10:11.123Z",
+  "startTime": "2026-12-03T08:10:30.5Z",
+  "url": "https://dev.azure.com/contoso/0f3c/_apis/build/Builds/1234",
+  "definition": {
+    "drafts": [],
+    "id": 42,
+    "name": "payments-api",
+    "path": "\\services",
+    "type": "build",
+    "queueStatus": "enabled",
+    "revision": 17
+  },
+  "project": { "id": "0f3c", "name": "Payments" },
+  "sourceBranch": "refs/heads/main",
+  "sourceVersion": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+  "priority": "normal",
+  "reason": "individualCI"
+}

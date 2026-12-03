@@ -1,0 +1,16 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "id": 1240,
+      "buildNumber": "20261203.6",
+      "status": "completed",
+      "result": "partiallySucceeded",
+      "queueTime": "2026-12-03T09:00:00Z",
+      "startTime": "2026-12-03T09:00:20Z",
+      "finishTime": "2026-12-03T09:45:00Z",
+      "definition": { "id": 42, "name": "payments-api" },
+      "sourceBranch": "refs/heads/main"
+    }
+  ]
+}
