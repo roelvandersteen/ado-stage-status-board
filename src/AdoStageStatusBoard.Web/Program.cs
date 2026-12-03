@@ -1,6 +1,9 @@
 using AdoStageStatusBoard.Web.Ado;
 using AdoStageStatusBoard.Web.Authentication;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Web.Endpoints;
+using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
@@ -34,6 +37,9 @@ public sealed class Program
             });
             builder.Services.AddBoardAuthentication(builder.Configuration);
             builder.Services.AddAdoClient();
+            builder.Services.AddRunRefresh();
+            builder.Services.ConfigureHttpJsonOptions(options =>
+                options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
             WebApplication app = builder.Build();
 
@@ -55,6 +61,7 @@ public sealed class Program
 
             app.MapHealthChecks(BoardPaths.HealthLive).AllowAnonymous();
             app.MapAccountEndpoints();
+            app.MapBoardEndpoints();
 
             await app.RunAsync();
         }

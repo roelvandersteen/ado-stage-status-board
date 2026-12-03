@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using AdoStageStatusBoard.Web;
+using AdoStageStatusBoard.Web.Ado;
+using AdoStageStatusBoard.Web.Refresh;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
@@ -8,10 +10,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using NSubstitute;
 
 namespace AdoStageStatusBoard.Tests.Web;
 
@@ -29,6 +33,9 @@ public class BoardWebApplicationFactory : WebApplicationFactory<Program>
     private const string TestScheme = "Test";
     private const string SmartScheme = "TestOrCookie";
 
+    /// <summary>Stands in for Azure DevOps in every test using this factory.</summary>
+    public IAdoClient AdoClient { get; } = Substitute.For<IAdoClient>();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -42,6 +49,12 @@ public class BoardWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton(AdoClient);
+
+            // Tests drive refreshes through RefreshScheduler.RefreshDueAsync, so the background loop must not race them.
+            services.RemoveAll<IHostedService>(descriptor =>
+                descriptor.ImplementationFactory?.Method.DeclaringType?.Assembly == typeof(RefreshScheduler).Assembly);
+
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(TestScheme, _ => { })
                 .AddPolicyScheme(SmartScheme, null, options => options.ForwardDefaultSelector = context =>
@@ -81,6 +94,17 @@ public class BoardWebApplicationFactory : WebApplicationFactory<Program>
                 new Claim("tid", TenantId)
             ], TestScheme, "name", "roles");
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), TestScheme)));
+        }
+    }
+}
+
+internal static class ServiceCollectionTestExtensions
+{
+    public static void RemoveAll<T>(this IServiceCollection services, Func<ServiceDescriptor, bool> predicate)
+    {
+        foreach (ServiceDescriptor descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(T) && predicate(descriptor)).ToList())
+        {
+            services.Remove(descriptor);
         }
     }
 }
