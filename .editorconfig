@@ -1,0 +1,199 @@
+
+[*.{resw,resx}]
+indent_style = tab
+indent_size = tab
+tab_width = 4
+
+[*.{asax,ascx,aspx,cs,cshtml,htm,html,master,razor,skin,vb}]
+indent_style = space
+indent_size = 4
+tab_width = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{appxmanifest,axaml,axml,build,config,csproj,dbml,discomap,dtd,js,json,jsproj,jsx,lsproj,njsproj,nuspec,paml,proj,props,resjson,StyleCop,targets,tasks,ts,tsx,vbproj,xaml,xamlx,xml,xoml,xsd}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# JavaScript/TypeScript specific settings
+[*.{js,jsx,ts,tsx}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 140
+
+# JavaScript/TypeScript style preferences
+javascript_style_var_for_built_in_types = false
+javascript_style_prefer_const = true
+javascript_style_prefer_arrow_functions = true
+javascript_style_prefer_template_literals = true
+javascript_style_quote_style = single
+javascript_style_semicolon_preference = always
+
+[*]
+
+# Microsoft .NET properties
+csharp_preferred_modifier_order = public, private, protected, internal, file, new, static, abstract, virtual, sealed, readonly, override, extern, unsafe, volatile, async, required:suggestion
+csharp_style_prefer_utf8_string_literals = true:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_expression_bodied_methods = false:suggestion
+csharp_style_expression_bodied_constructors = false:suggestion
+csharp_style_expression_bodied_operators = true:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_indexers = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_inlined_variable_declaration = true:suggestion
+csharp_prefer_simple_using_statement = true:suggestion
+csharp_prefer_braces = true:warning
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_prefer_method_group_conversion = true:suggestion
+csharp_style_prefer_top_level_statements = false:suggestion
+csharp_style_prefer_primary_constructors = true:suggestion
+dotnet_style_parentheses_in_arithmetic_binary_operators = never_if_unnecessary:none
+dotnet_style_parentheses_in_other_binary_operators = always_for_clarity:none
+dotnet_style_parentheses_in_relational_binary_operators = never_if_unnecessary:none
+dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
+dotnet_style_predefined_type_for_member_access = true:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+dotnet_style_readonly_field = true:suggestion
+dotnet_style_prefer_auto_properties = true:suggestion
+dotnet_style_prefer_object_initializer = true:suggestion
+dotnet_style_prefer_collection_initializer = true:suggestion
+dotnet_style_prefer_simplified_boolean_expressions = true:suggestion
+dotnet_style_prefer_conditional_expression_over_assignment = true:none
+dotnet_style_prefer_conditional_expression_over_return = true:none
+dotnet_style_explicit_tuple_names = true:suggestion
+dotnet_style_prefer_inferred_tuple_names = true:suggestion
+dotnet_style_prefer_inferred_anonymous_type_member_names = true:suggestion
+dotnet_style_prefer_compound_assignment = true:suggestion
+dotnet_style_prefer_simplified_interpolation = true:suggestion
+dotnet_style_operator_placement_when_wrapping = beginning_of_line
+dotnet_code_quality_unused_parameters = all:suggestion
+
+# Formatting rules
+csharp_indent_braces = false
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_preserve_single_line_blocks = true
+csharp_preserve_single_line_statements = false
+
+# Enable formatting diagnostics
+dotnet_diagnostic.IDE0055.severity = warning
+
+# Maximum line length for wrapping
+max_line_length = 150
+
+# .NET Code Analysis Rules (CA rules) - Only auto-fixable rules
+dotnet_diagnostic.CA1821.severity = warning  # Remove empty Finalizers
+dotnet_diagnostic.CA2200.severity = warning  # Rethrow to preserve stack details
+dotnet_diagnostic.CA2207.severity = warning  # Initialize value type static fields inline
+dotnet_diagnostic.CA2231.severity = warning  # Overload operator equals on overriding value type Equals
+dotnet_diagnostic.CA2241.severity = warning  # Provide correct arguments to formatting methods
+dotnet_diagnostic.CA2242.severity = warning  # Test for NaN correctly
+
+# SonarQube-style rules for code quality
+dotnet_diagnostic.IDE0003.severity = suggestion  # Remove unnecessary 'this' or 'Me' qualifier
+dotnet_diagnostic.IDE0009.severity = suggestion  # Add 'this' or 'Me' qualifier
+dotnet_diagnostic.IDE0011.severity = warning     # Add braces to if statement
+dotnet_diagnostic.IDE0040.severity = warning     # Add accessibility modifiers
+dotnet_diagnostic.IDE0044.severity = suggestion  # Add readonly modifier
+dotnet_diagnostic.IDE0051.severity = warning     # Remove unused private member
+dotnet_diagnostic.IDE0052.severity = warning     # Remove unread private member
+dotnet_diagnostic.IDE0058.severity = none        # Remove unnecessary expression value
+dotnet_diagnostic.IDE0059.severity = warning     # Remove unnecessary value assignment
+dotnet_diagnostic.IDE0060.severity = suggestion  # Remove unused parameter
+dotnet_diagnostic.IDE0064.severity = warning     # Make struct fields writable
+dotnet_diagnostic.IDE0079.severity = warning     # Remove unnecessary suppression
+dotnet_diagnostic.IDE0080.severity = warning     # Remove unnecessary suppression operator
+dotnet_diagnostic.IDE0100.severity = warning     # Remove unnecessary equality operator
+dotnet_diagnostic.IDE0110.severity = warning     # Remove unnecessary discard
+
+# Additional CA rules as suggestions (visible in IDE but don't fail CI)
+dotnet_diagnostic.CA1001.severity = suggestion  # Types that own disposable fields should be disposable (not auto-fixable)
+dotnet_diagnostic.CA1009.severity = suggestion  # Declare event handlers correctly
+dotnet_diagnostic.CA1016.severity = suggestion  # Mark assemblies with assembly version
+dotnet_diagnostic.CA1033.severity = suggestion  # Interface methods should be callable by child types
+dotnet_diagnostic.CA1049.severity = suggestion  # Types that own native resources should be disposable
+dotnet_diagnostic.CA1060.severity = suggestion  # Move pinvokes to native methods class
+dotnet_diagnostic.CA1061.severity = suggestion  # Do not hide base class methods
+dotnet_diagnostic.CA1063.severity = suggestion  # Implement IDisposable Correctly
+dotnet_diagnostic.CA1065.severity = suggestion  # Do not raise exceptions in unexpected locations
+dotnet_diagnostic.CA2002.severity = suggestion  # Do not lock on objects with weak identity
+dotnet_diagnostic.CA2100.severity = suggestion  # Review SQL queries for security vulnerabilities
+dotnet_diagnostic.CA2101.severity = suggestion  # Specify marshaling for P/Invoke string arguments
+dotnet_diagnostic.CA2202.severity = suggestion  # Do not dispose objects multiple times
+dotnet_diagnostic.CA2213.severity = suggestion  # Disposable fields should be disposed
+dotnet_diagnostic.CA2214.severity = suggestion  # Do not call overridable methods in constructors
+dotnet_diagnostic.CA2216.severity = suggestion  # Disposable types should declare finalizer
+dotnet_diagnostic.CA2220.severity = suggestion  # Finalizers should call base class finalizer
+dotnet_diagnostic.CA2229.severity = suggestion  # Implement serialization constructors
+dotnet_diagnostic.CA2232.severity = suggestion  # Mark Windows Forms entry points with STAThread
+dotnet_diagnostic.CA2235.severity = suggestion  # Mark all non-serializable fields
+dotnet_diagnostic.CA2236.severity = suggestion  # Call base class methods on ISerializable types
+dotnet_diagnostic.CA2237.severity = suggestion  # Mark ISerializable types with serializable
+dotnet_diagnostic.CA2238.severity = suggestion  # Implement serialization methods correctly
+dotnet_diagnostic.CA2240.severity = suggestion  # Implement ISerializable correctly
+
+# ReSharper properties
+resharper_apply_auto_detected_rules = false
+resharper_braces_for_for = required
+resharper_braces_for_foreach = required
+resharper_braces_for_ifelse = required
+resharper_braces_for_while = required
+resharper_csharp_blank_lines_inside_region = 0
+resharper_csharp_empty_block_style = together_same_line
+resharper_csharp_indent_braces_inside_initializer = false
+resharper_csharp_keep_blank_lines_in_code = 1
+resharper_csharp_keep_blank_lines_in_declarations = 1
+resharper_csharp_max_line_length = 150
+resharper_csharp_use_indent_from_vs = false
+resharper_csharp_wrap_arguments_style = chop_if_long
+resharper_csharp_wrap_chained_method_calls = chop_if_long
+resharper_enforce_line_ending_style = true
+resharper_for_simple_types = use_var_when_evident
+resharper_js_indent_size = 2
+resharper_js_max_line_length = 140
+resharper_js_stick_comment = false
+resharper_js_tab_width = 2
+resharper_js_use_indent_from_vs = false
+resharper_js_quote_style = singlequoted
+resharper_keep_existing_embedded_arrangement = false
+resharper_keep_existing_initializer_arrangement = false
+resharper_keep_existing_invocation_parens_arrangement = false
+resharper_keep_existing_linebreaks = false
+resharper_keep_existing_switch_expression_arrangement = false
+resharper_max_array_initializer_elements_on_line = 4
+resharper_max_attribute_length_for_same_line = 38
+resharper_max_initializer_elements_on_line = 2
+resharper_place_accessorholder_attribute_on_same_line = false
+resharper_place_field_attribute_on_same_line = false
+resharper_place_method_attribute_on_same_line = false
+resharper_place_type_attribute_on_same_line = false
+resharper_termination_style = use_semicolon
+resharper_wrap_object_and_collection_initializer_style = chop_if_long
+resharper_wrap_array_initializer_style = chop_if_long
+resharper_xml_indent_size = 2
+resharper_xml_tab_width = 2
+resharper_xml_use_indent_from_vs = false
+
+# ReSharper inspection severities
+resharper_arrange_redundant_parentheses_highlighting = hint
+resharper_arrange_this_qualifier_highlighting = hint
+resharper_arrange_type_member_modifiers_highlighting = hint
+resharper_arrange_type_modifiers_highlighting = hint
+resharper_built_in_type_reference_style_for_member_access_highlighting = hint
+resharper_built_in_type_reference_style_highlighting = hint
+resharper_redundant_base_qualifier_highlighting = warning
+resharper_string_literal_wrong_quotes_highlighting = warning
+resharper_suggest_var_or_type_built_in_types_highlighting = hint

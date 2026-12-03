@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AdoStageStatusBoard.Core/AdoStageStatusBoard.Core.csproj" />
+    <Project Path="src/AdoStageStatusBoard.Web/AdoStageStatusBoard.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AdoStageStatusBoard.Tests/AdoStageStatusBoard.Tests.csproj" />
+  </Folder>
+</Solution>
