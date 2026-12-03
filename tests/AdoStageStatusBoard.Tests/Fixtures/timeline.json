@@ -1,0 +1,61 @@
+{
+  "records": [
+    {
+      "previousAttempts": [], "id": "a1000000-0000-0000-0000-000000000001", "parentId": null, "type": "Stage",
+      "name": "Build", "startTime": "2026-12-03T08:10:31Z", "finishTime": "2026-12-03T08:15:02Z",
+      "currentOperation": null, "percentComplete": null, "state": "completed", "result": "succeeded",
+      "resultCode": null, "changeId": 12, "lastModified": "0001-01-01T00:00:00", "workerName": null,
+      "order": 1, "details": null, "errorCount": 0, "warningCount": 0, "url": null, "log": null,
+      "task": null, "attempt": 1, "identifier": "Build"
+    },
+    {
+      "previousAttempts": [], "id": "a1000000-0000-0000-0000-000000000002", "parentId": null, "type": "Stage",
+      "name": "Dev-WE", "startTime": "2026-12-03T08:15:05Z", "finishTime": "2026-12-03T08:20:40Z",
+      "state": "completed", "result": "succeeded", "changeId": 20, "order": 2, "attempt": 1,
+      "identifier": "Dev_WE"
+    },
+    {
+      "previousAttempts": [], "id": "a1000000-0000-0000-0000-000000000003", "parentId": null, "type": "Stage",
+      "name": "Stg-WE", "startTime": "2026-12-03T08:20:45Z", "finishTime": null,
+      "state": "inProgress", "result": null, "changeId": 25, "order": 3, "attempt": 1,
+      "identifier": "Stg_WE"
+    },
+    {
+      "previousAttempts": [], "id": "a1000000-0000-0000-0000-000000000004", "parentId": null, "type": "Stage",
+      "name": "Prd-WE", "startTime": null, "finishTime": null,
+      "state": "pending", "result": null, "changeId": 26, "order": 4, "attempt": 1,
+      "identifier": "Prd_WE"
+    },
+    {
+      "previousAttempts": [], "id": "c1000000-0000-0000-0000-000000000001", "parentId": "a1000000-0000-0000-0000-000000000004",
+      "type": "Checkpoint", "name": "Checkpoint", "startTime": "2026-12-03T08:25:00Z", "finishTime": null,
+      "state": "inProgress", "result": null, "changeId": 26, "order": null, "attempt": 1, "identifier": "Checkpoint"
+    },
+    {
+      "previousAttempts": [], "id": "c2000000-0000-0000-0000-000000000001", "parentId": "c1000000-0000-0000-0000-000000000001",
+      "type": "Checkpoint.Approval", "name": "Checkpoint.Approval", "startTime": "2026-12-03T08:25:00Z", "finishTime": null,
+      "state": "inProgress", "result": null, "changeId": 26, "order": 1, "attempt": 1,
+      "identifier": "8a2f0bd5-1e0c-4b39-9c3c-0e7c6d6b1a77"
+    },
+    {
+      "previousAttempts": [], "id": "b1000000-0000-0000-0000-000000000001", "parentId": "a1000000-0000-0000-0000-000000000003",
+      "type": "Phase", "name": "Deploy", "state": "inProgress", "result": null, "order": 1, "attempt": 1,
+      "identifier": "Stg_WE.Deploy"
+    },
+    {
+      "previousAttempts": [], "id": "b2000000-0000-0000-0000-000000000001", "parentId": "b1000000-0000-0000-0000-000000000001",
+      "type": "Job", "name": "Deploy", "state": "inProgress", "result": null, "order": 1, "attempt": 1,
+      "identifier": "Stg_WE.Deploy.__default", "workerName": "Hosted Agent"
+    },
+    {
+      "previousAttempts": [], "id": "b3000000-0000-0000-0000-000000000001", "parentId": "b2000000-0000-0000-0000-000000000001",
+      "type": "Task", "name": "Deploy to Stg-WE", "state": "inProgress", "result": null, "order": 3, "attempt": 1,
+      "identifier": null, "task": { "id": "e213ff0f-5d5c-4791-802d-52ea3e7be1f1", "name": "AzureCLI", "version": "2.250.0" }
+    }
+  ],
+  "lastChangedBy": "00000002-0000-8888-8000-000000000000",
+  "lastChangedOn": "2026-12-03T08:25:00.79Z",
+  "id": "5d8e1b5c-0f0c-4b33-8c4a-2f0b1d7c9e10",
+  "changeId": 26,
+  "url": "https://dev.azure.com/contoso/0f3c/_apis/build/builds/1234/Timeline/5d8e1b5c-0f0c-4b33-8c4a-2f0b1d7c9e10"
+}
