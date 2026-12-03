@@ -17,6 +17,8 @@ internal static class AuthenticationServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddBoardAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
+        ValidateEntraConfiguration(configuration.GetSection(AzureAdSectionName));
+
         var azureDevOps = configuration.GetSection(AzureDevOpsOptions.SectionName).Get<AzureDevOpsOptions>() ?? new AzureDevOpsOptions();
         services.Configure<AzureDevOpsOptions>(configuration.GetSection(AzureDevOpsOptions.SectionName));
 
@@ -57,5 +59,29 @@ internal static class AuthenticationServiceCollectionExtensions
 
         services.AddScoped<IAdoAccessTokenProvider, EntraAdoAccessTokenProvider>();
         return services;
+    }
+
+    /// <summary>Fails at startup, with a pointer to the docs, instead of at the first sign-in.</summary>
+    internal static void ValidateEntraConfiguration(IConfigurationSection azureAd)
+    {
+        var missing = new List<string>();
+        foreach (string key in new[] { "TenantId", "ClientId" })
+        {
+            if (string.IsNullOrWhiteSpace(azureAd[key]))
+            {
+                missing.Add($"{AzureAdSectionName}:{key}");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(azureAd["ClientSecret"]) && !azureAd.GetSection("ClientCredentials").GetChildren().Any())
+        {
+            missing.Add($"{AzureAdSectionName}:ClientSecret (or {AzureAdSectionName}:ClientCredentials)");
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Entra ID sign-in is not configured; missing {string.Join(", ", missing)}. See docs/running.md.");
+        }
     }
 }

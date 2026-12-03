@@ -12,6 +12,8 @@ namespace AdoStageStatusBoard.Web;
 
 public sealed class Program
 {
+    private const string SecretsDirectory = "/run/secrets";
+
     private Program() { }
 
     public static async Task Main(string[] args)
@@ -21,6 +23,9 @@ public sealed class Program
         try
         {
             WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+            // Container secrets: a file /run/secrets/AzureAd__ClientSecret becomes AzureAd:ClientSecret.
+            builder.Configuration.AddKeyPerFile(SecretsDirectory, optional: true, reloadOnChange: false);
 
             builder.Services.AddSerilog((services, configuration) => configuration
                 .ReadFrom.Configuration(builder.Configuration)
@@ -35,6 +40,7 @@ public sealed class Program
                 options.HeaderName = "X-CSRF-TOKEN";
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             });
+            builder.Services.AddBoardDataProtection(builder.Configuration);
             builder.Services.AddBoardAuthentication(builder.Configuration);
             builder.Services.AddAdoClient();
             builder.Services.AddRunRefresh();
