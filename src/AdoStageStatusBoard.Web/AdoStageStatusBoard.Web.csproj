@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <UserSecretsId>ado-stage-status-board</UserSecretsId>
+    <ContainerRepository>ado-stage-status-board</ContainerRepository>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +14,10 @@
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Settings.Configuration" />
     <PackageReference Include="Serilog.Sinks.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ContainerPort Include="8080" Type="tcp" />
   </ItemGroup>
 
   <ItemGroup>

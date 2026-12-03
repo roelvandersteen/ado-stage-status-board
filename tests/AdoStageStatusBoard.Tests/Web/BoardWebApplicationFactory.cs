@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -39,13 +38,12 @@ public class BoardWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["AzureAd:TenantId"] = TenantId,
-            ["AzureAd:ClientId"] = "22222222-2222-2222-2222-222222222222",
-            ["AzureAd:ClientSecret"] = "test-secret",
-            ["Serilog:MinimumLevel:Default"] = "Warning"
-        }));
+        // UseSetting rather than ConfigureAppConfiguration: Program validates the Entra settings while registering
+        // services, before app configuration sources added by the factory are applied.
+        builder.UseSetting("AzureAd:TenantId", TenantId);
+        builder.UseSetting("AzureAd:ClientId", "22222222-2222-2222-2222-222222222222");
+        builder.UseSetting("AzureAd:ClientSecret", "test-secret");
+        builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
 
         builder.ConfigureTestServices(services =>
         {
