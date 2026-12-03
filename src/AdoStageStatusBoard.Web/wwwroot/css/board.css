@@ -1,0 +1,259 @@
+/* Stage Status Board. No inline styles anywhere: the Content-Security-Policy only allows this stylesheet. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1d2330;
+  --muted: #5d6677;
+  --border: #d5d9e0;
+  --focus: #2f6fde;
+
+  --state-text: #ffffff;
+  --succeeded: #1f8a4c;
+  --succeeded-issues: #7d9a1c;
+  --failed: #c62f3a;
+  --running: #2667d4;
+  --waiting: #d98a00;
+  --canceled: #5a606b;
+  --skipped: #a3a9b3;
+  --not-started: #e3e6eb;
+  --not-started-text: #3b4352;
+
+  --tile-min: 220px;
+  --tile-height: 118px;
+  --gap: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1d2129;
+    --text: #e6e9ef;
+    --muted: #9aa3b2;
+    --border: #343a46;
+    --not-started: #2b303a;
+    --not-started-text: #c7cdd8;
+    --skipped: #5d6370;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+[hidden] { display: none !important; }
+
+code { font-size: 0.95em; }
+
+.muted { color: var(--muted); }
+
+/* Toolbar */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbar-title { margin: 0; font-size: 18px; font-weight: 600; }
+
+.field { display: flex; align-items: center; gap: 6px; }
+
+.field-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+select, textarea, .button {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+select { padding: 5px 8px; font-weight: 600; min-width: 80px; }
+
+.button { padding: 5px 12px; cursor: pointer; }
+.button:hover { border-color: var(--muted); }
+.button-primary { background: var(--running); border-color: var(--running); color: #fff; }
+.button-quiet { border-color: transparent; color: var(--muted); }
+
+select:focus-visible, textarea:focus-visible, .button:focus-visible, .tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.toolbar-status { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.toolbar-user { display: flex; align-items: center; gap: 6px; }
+
+.summary { display: flex; gap: 10px; }
+.summary-item { display: inline-flex; align-items: center; gap: 4px; }
+.summary-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.badge-warning { background: var(--waiting); color: #fff; }
+
+/* URL editor */
+
+.url-editor {
+  padding: 12px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.url-editor textarea {
+  display: block;
+  width: 100%;
+  margin: 6px 0 8px;
+  padding: 8px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.url-editor-actions { display: flex; align-items: center; gap: 12px; }
+
+.message {
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--failed);
+}
+
+/* Board: 8 tiles per row at 1920 px, about 6 rows on a 1080 px screen. */
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
+  gap: var(--gap);
+  padding: 12px 16px 16px;
+}
+
+.board-empty { grid-column: 1 / -1; padding: 24px 0; text-align: center; }
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--tile-height);
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--state-text);
+  text-decoration: none;
+  container-type: size;
+  transition: transform 0.1s ease;
+}
+
+.tile:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+.tile-name {
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.tile-state {
+  margin-top: auto;
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tile-details {
+  font-size: 12px;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Secondary details only when the tile has room for them. */
+@container (max-height: 90px) { .tile-details { display: none; } }
+
+.state-succeeded { background: var(--succeeded); }
+.state-succeededWithIssues { background: var(--succeeded-issues); }
+.state-failed { background: var(--failed); }
+.state-canceled { background: var(--canceled); }
+.state-waitingForApproval { background: var(--waiting); }
+.state-notStarted { background: var(--not-started); color: var(--not-started-text); }
+
+.state-skipped {
+  background: repeating-linear-gradient(135deg, var(--skipped) 0 10px, color-mix(in srgb, var(--skipped) 85%, #000) 10px 20px);
+}
+
+.state-running {
+  background: linear-gradient(110deg, var(--running) 40%, color-mix(in srgb, var(--running) 75%, #fff) 50%, var(--running) 60%);
+  background-size: 250% 100%;
+  animation: running 2.4s linear infinite;
+}
+
+@keyframes running {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+
+.state-stageNotFound {
+  background: var(--surface);
+  color: var(--muted);
+  border: 2px dashed var(--border);
+}
+
+.state-error {
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--failed);
+}
+
+.state-error .tile-state { color: var(--failed); }
+
+.state-error .tile-details {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.state-loading {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+/* Data older than the last refresh attempt: the last refresh failed. */
+.tile-stale::after {
+  content: "!";
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--failed);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state-running { animation: none; background: var(--running); }
+  .tile { transition: none; }
+}

@@ -21,7 +21,7 @@ Azure DevOps rate limits.
 Environment and region are two dropdowns. Changing them re-filters the board instantly: the backend
 already holds every stage of every run, so filtering costs no Azure DevOps calls.
 
-The full selection lives in the page URL (`?env=Prd&region=CUS&urls=...`), so a board can be bookmarked
+The full selection lives in the page URL (`?env=Prd&region=CUS&url=...&url=...`), so a board can be bookmarked
 and shared. The URL never contains credentials.
 
 ### Stage matching
