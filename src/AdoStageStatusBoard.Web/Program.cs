@@ -1,3 +1,8 @@
+using AdoStageStatusBoard.Web.Ado;
+using AdoStageStatusBoard.Web.Authentication;
+using AdoStageStatusBoard.Web.Endpoints;
+using AdoStageStatusBoard.Web.Security;
+using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 
 namespace AdoStageStatusBoard.Web;
@@ -19,20 +24,37 @@ public sealed class Program
                 .ReadFrom.Services(services)
                 .Enrich.FromLogContext());
 
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
             builder.Services.AddHealthChecks();
+            builder.Services.AddAntiforgery(options =>
+            {
+                options.HeaderName = "X-CSRF-TOKEN";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            });
+            builder.Services.AddBoardAuthentication(builder.Configuration);
+            builder.Services.AddAdoClient();
 
             WebApplication app = builder.Build();
+
+            app.UseForwardedHeaders();
 
             if (!app.Environment.IsDevelopment())
             {
                 app.UseHsts();
             }
 
+            app.UseMiddleware<SecurityHeadersMiddleware>();
             app.UseSerilogRequestLogging();
+            app.UseAuthentication();
+            app.UseAuthorization();
+
+            // After authorization, so the fallback policy also protects the static board page.
             app.UseDefaultFiles();
             app.UseStaticFiles();
 
-            app.MapHealthChecks("/health/live");
+            app.MapHealthChecks(BoardPaths.HealthLive).AllowAnonymous();
+            app.MapAccountEndpoints();
 
             await app.RunAsync();
         }
