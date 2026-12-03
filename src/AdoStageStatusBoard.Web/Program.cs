@@ -18,7 +18,8 @@ public sealed class Program
 
     public static async Task Main(string[] args)
     {
-        Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
+        // Only for failures while starting up; the host gets its own logger below.
+        Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateLogger();
 
         try
         {
@@ -27,10 +28,14 @@ public sealed class Program
             // Container secrets: a file /run/secrets/AzureAd__ClientSecret becomes AzureAd:ClientSecret.
             builder.Configuration.AddKeyPerFile(SecretsDirectory, optional: true, reloadOnChange: false);
 
-            builder.Services.AddSerilog((services, configuration) => configuration
-                .ReadFrom.Configuration(builder.Configuration)
-                .ReadFrom.Services(services)
-                .Enrich.FromLogContext());
+            // preserveStaticLogger: each host owns its logger, so several hosts in one process (tests) do not
+            // fight over the static one.
+            builder.Services.AddSerilog(
+                (services, configuration) => configuration
+                    .ReadFrom.Configuration(builder.Configuration)
+                    .ReadFrom.Services(services)
+                    .Enrich.FromLogContext(),
+                preserveStaticLogger: true);
 
             builder.Services.Configure<ForwardedHeadersOptions>(options =>
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
