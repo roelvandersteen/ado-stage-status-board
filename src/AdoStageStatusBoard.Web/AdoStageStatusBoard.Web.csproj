@@ -5,6 +5,15 @@
     <ContainerRepository>ado-stage-status-board</ContainerRepository>
   </PropertyGroup>
 
+  <!-- OCI image labels. PublishRepositoryUrl adds the source and revision labels, which link the image to its repository. -->
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <ContainerTitle>ADO Stage Status Board</ContainerTitle>
+    <ContainerDescription>Shows one tile per Azure DevOps pipeline run, coloured by the state of an environment and region stage.</ContainerDescription>
+    <ContainerAuthors>Roel van der Steen</ContainerAuthors>
+    <ContainerLicenseExpression>MIT-0</ContainerLicenseExpression>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="MinVer">
       <PrivateAssets>all</PrivateAssets>

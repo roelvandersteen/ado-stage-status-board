@@ -13,7 +13,8 @@ pipeline or run URLs, pick an environment and region, and every tile shows the s
 - Paste any text, such as a release note or chat message: only lines starting with `https://dev.azure.com` are used.
 
 See [the plan](docs/plan.md) for the design and [running the board](docs/running.md) for creating the token,
-configuration and container instructions.
+configuration and container instructions. Released images are public at
+`ghcr.io/roelvandersteen/ado-stage-status-board`.
 
 ## Build and test
 

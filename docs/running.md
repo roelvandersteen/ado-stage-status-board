@@ -40,6 +40,21 @@ Then open `https://localhost:7243`. User secrets live in your user profile, outs
 
 ## 4. Run as a container
 
+### Use the published image
+
+Each version tag publishes an image for `linux/amd64` and `linux/arm64` to GitHub Container Registry:
+
+```bash
+podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
+```
+
+`latest` and `1`, `1.2`, `1.2.3` follow stable releases; a pre-release such as `1.3.0-rc.1` only gets its own tag.
+The image is public: no `podman login` or GitHub account is needed to pull it.
+
+Use `ghcr.io/roelvandersteen/ado-stage-status-board:latest` in place of `ado-stage-status-board:latest` below.
+
+### Build the image yourself
+
 Build the image with the .NET SDK (no Dockerfile needed):
 
 ```bash
@@ -65,6 +80,37 @@ Open `http://localhost:8080`. With Docker, use a Compose `secrets:` entry or a r
 `/run/secrets/AzureDevOps__Pat` path.
 
 To replace an expired token, recreate the secret and restart the container.
+
+## 5. Publish a release
+
+Tag a commit on `main` with a version and push the tag:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+CI builds and tests the tagged commit, then publishes the image. MinVer derives the app version from the same tag,
+so the image's `org.opencontainers.image.version` label matches it.
+
+### First release only: make the package public
+
+GitHub Container Registry creates every new package as **private**, even for a public repository, and the visibility can
+only be changed on github.com. After the first image is published, once:
+
+1. Open the repository on GitHub → **Packages** → **ado-stage-status-board** → **Package settings**.
+2. Under **Danger Zone**, choose **Change visibility** → **Public**.
+
+This cannot be undone: a public package cannot be made private again. Later releases go to the same package and stay
+public. The image's `org.opencontainers.image.source` label links the package to this repository, so it appears there
+and the workflow keeps write access to it.
+
+Check that it worked from a machine that is not logged in to ghcr.io:
+
+```bash
+podman logout ghcr.io
+podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
+```
 
 ## Security notes
 
