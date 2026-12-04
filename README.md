@@ -18,7 +18,7 @@ configuration and container instructions. Released images are public at
 
 ## Build and test
 
-```bash
+```pwsh
 dotnet build
 dotnet test
 ```

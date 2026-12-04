@@ -30,13 +30,13 @@ after the file (`/run/secrets/AzureDevOps__Pat`), which keeps the token out of t
 
 ## 3. Run with `dotnet run`
 
-```bash
-cd src/AdoStageStatusBoard.Web
+```pwsh
+cd src\AdoStageStatusBoard.Web
 dotnet user-secrets set "AzureDevOps:Pat" "<personal access token>"
-dotnet run --launch-profile https
+dotnet run
 ```
 
-Then open `https://localhost:7243`. User secrets live in your user profile, outside the repository.
+Then open `http://localhost:5000`. User secrets live in your user profile, outside the repository.
 
 ## 4. Run as a container
 
@@ -44,20 +44,18 @@ Then open `https://localhost:7243`. User secrets live in your user profile, outs
 
 Each version tag publishes an image for `linux/amd64` and `linux/arm64` to GitHub Container Registry:
 
-```bash
+```pwsh
 podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
 ```
 
 `latest` and `1`, `1.2`, `1.2.3` follow stable releases; a pre-release such as `1.3.0-rc.1` only gets its own tag.
 The image is public: no `podman login` or GitHub account is needed to pull it.
 
-Use `ghcr.io/roelvandersteen/ado-stage-status-board:latest` in place of `ado-stage-status-board:latest` below.
-
 ### Build the image yourself
 
 Build the image with the .NET SDK (no Dockerfile needed):
 
-```bash
+```pwsh
 dotnet publish src/AdoStageStatusBoard.Web -c Release --os linux --arch x64 /t:PublishContainer
 ```
 
@@ -65,15 +63,19 @@ This produces `ado-stage-status-board:latest` in the local Docker or Podman imag
 `-p:LocalRegistry=Podman`.) The image is based on `mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra`, listens on port
 8080 and runs as a non-root user.
 
+Use `ado-stage-status-board:latest` in place of `ghcr.io/roelvandersteen/ado-stage-status-board:latest` below.
+
+### Start the container
+
 Run it with the token mounted as a secret file and the port published on the loopback interface only:
 
-```bash
-printf '%s' '<personal access token>' | podman secret create board_pat -
+```pwsh
+Write-Output -NoNewline '<personal access token>' | podman secret create AzureDevOps__Pat -
 
-podman run -d --name stage-board \
-  -p 127.0.0.1:8080:8080 \
-  --secret board_pat,target=/run/secrets/AzureDevOps__Pat \
-  ado-stage-status-board:latest
+podman run -d --name stage-board `
+  -p 127.0.0.1:8080:8080 `
+  --secret AzureDevOps__Pat,target=/run/secrets/AzureDevOps__Pat `
+  ghcr.io/roelvandersteen/ado-stage-status-board:latest
 ```
 
 Open `http://localhost:8080`. With Docker, use a Compose `secrets:` entry or a read-only bind mount to the same
@@ -85,32 +87,13 @@ To replace an expired token, recreate the secret and restart the container.
 
 Tag a commit on `main` with a version and push the tag:
 
-```bash
+```pwsh
 git tag v1.2.3
 git push origin v1.2.3
 ```
 
 CI builds and tests the tagged commit, then publishes the image. MinVer derives the app version from the same tag,
 so the image's `org.opencontainers.image.version` label matches it.
-
-### First release only: make the package public
-
-GitHub Container Registry creates every new package as **private**, even for a public repository, and the visibility can
-only be changed on github.com. After the first image is published, once:
-
-1. Open the repository on GitHub → **Packages** → **ado-stage-status-board** → **Package settings**.
-2. Under **Danger Zone**, choose **Change visibility** → **Public**.
-
-This cannot be undone: a public package cannot be made private again. Later releases go to the same package and stay
-public. The image's `org.opencontainers.image.source` label links the package to this repository, so it appears there
-and the workflow keeps write access to it.
-
-Check that it worked from a machine that is not logged in to ghcr.io:
-
-```bash
-podman logout ghcr.io
-podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
-```
 
 ## Security notes
 
