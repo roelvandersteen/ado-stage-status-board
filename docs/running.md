@@ -40,6 +40,22 @@ Then open `https://localhost:7243`. User secrets live in your user profile, outs
 
 ## 4. Run as a container
 
+### Use the published image
+
+Each version tag publishes an image for `linux/amd64` and `linux/arm64` to GitHub Container Registry:
+
+```bash
+podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
+```
+
+`latest` and `1`, `1.2`, `1.2.3` follow stable releases; a pre-release such as `1.3.0-rc.1` only gets its own tag.
+While the package is private, log in first with `podman login ghcr.io`, using your GitHub user name and a token with
+the `read:packages` scope.
+
+Use `ghcr.io/roelvandersteen/ado-stage-status-board:latest` in place of `ado-stage-status-board:latest` below.
+
+### Build the image yourself
+
 Build the image with the .NET SDK (no Dockerfile needed):
 
 ```bash
@@ -65,6 +81,18 @@ Open `http://localhost:8080`. With Docker, use a Compose `secrets:` entry or a r
 `/run/secrets/AzureDevOps__Pat` path.
 
 To replace an expired token, recreate the secret and restart the container.
+
+## 5. Publish a release
+
+Tag a commit on `main` with a version and push the tag:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+CI builds and tests the tagged commit, then publishes the image. MinVer derives the app version from the same tag,
+so the image's `org.opencontainers.image.version` label matches it.
 
 ## Security notes
 
