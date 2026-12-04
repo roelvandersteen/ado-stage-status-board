@@ -44,20 +44,18 @@ Then open `https://localhost:7243`. User secrets live in your user profile, outs
 
 Each version tag publishes an image for `linux/amd64` and `linux/arm64` to GitHub Container Registry:
 
-```bash
+```pwsh
 podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
 ```
 
 `latest` and `1`, `1.2`, `1.2.3` follow stable releases; a pre-release such as `1.3.0-rc.1` only gets its own tag.
 The image is public: no `podman login` or GitHub account is needed to pull it.
 
-Use `ghcr.io/roelvandersteen/ado-stage-status-board:latest` in place of `ado-stage-status-board:latest` below.
-
 ### Build the image yourself
 
 Build the image with the .NET SDK (no Dockerfile needed):
 
-```bash
+```pwsh
 dotnet publish src/AdoStageStatusBoard.Web -c Release --os linux --arch x64 /t:PublishContainer
 ```
 
@@ -65,15 +63,19 @@ This produces `ado-stage-status-board:latest` in the local Docker or Podman imag
 `-p:LocalRegistry=Podman`.) The image is based on `mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra`, listens on port
 8080 and runs as a non-root user.
 
+Use `ado-stage-status-board:latest` in place of `ghcr.io/roelvandersteen/ado-stage-status-board:latest` below.
+
+### Start the container
+
 Run it with the token mounted as a secret file and the port published on the loopback interface only:
 
-```bash
-printf '%s' '<personal access token>' | podman secret create board_pat -
+```pwsh
+Write-Output -NoNewline '<personal access token>' | podman secret create AzureDevOps__Pat -
 
-podman run -d --name stage-board \
-  -p 127.0.0.1:8080:8080 \
-  --secret board_pat,target=/run/secrets/AzureDevOps__Pat \
-  ado-stage-status-board:latest
+podman run -d --name stage-board `
+  -p 127.0.0.1:8080:8080 `
+  --secret AzureDevOps__Pat,target=/run/secrets/AzureDevOps__Pat `
+  ghcr.io/roelvandersteen/ado-stage-status-board:latest
 ```
 
 Open `http://localhost:8080`. With Docker, use a Compose `secrets:` entry or a read-only bind mount to the same
