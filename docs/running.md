@@ -87,7 +87,7 @@ To replace an expired token, recreate the secret and restart the container.
 
 Tag a commit on `main` with a version and push the tag:
 
-```bash
+```pwsh
 git tag v1.2.3
 git push origin v1.2.3
 ```
