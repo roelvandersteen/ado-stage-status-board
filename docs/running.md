@@ -70,18 +70,35 @@ Use `ado-stage-status-board:latest` in place of `ghcr.io/roelvandersteen/ado-sta
 Run it with the token mounted as a secret file and the port published on the loopback interface only:
 
 ```pwsh
+$ProxyRootName='<your organization name (lowercase)>'
 Write-Output -NoNewline '<personal access token>' | podman secret create AzureDevOps__Pat -
+
+New-Item -Type Directory -Force "$HOME\.certs" | Out-Null
+
+# This step is only required if you are behind a TLS-inspecting proxy
+(Get-ChildItem Cert:\LocalMachine\Root,Cert:\CurrentUser\Root | Where-Object Subject -like "*$ProxyRootName*").ExportCertificatePem() | Set-Content "$HOME\.certs\$ProxyRootName-root.pem"
 
 podman run -d --name stage-board `
   -p 127.0.0.1:8080:8080 `
   --secret AzureDevOps__Pat,target=/run/secrets/AzureDevOps__Pat `
+  -v "$HOME/.certs:/certs:ro" `
+  -e SSL_CERT_DIR=/etc/ssl/certs:/certs `
   ghcr.io/roelvandersteen/ado-stage-status-board:latest
+
+start http://localhost:8080
 ```
 
-Open `http://localhost:8080`. With Docker, use a Compose `secrets:` entry or a read-only bind mount to the same
-`/run/secrets/AzureDevOps__Pat` path.
+With Docker, use a Compose `secrets:` entry or a read-only bind mount to the same
+`/run/secrets/AzureDevOps__Pat` path. Behind a TLS-inspecting proxy, add a read-only
+`volumes:` entry for `/certs` and set `SSL_CERT_DIR=/etc/ssl/certs:/certs` under
+`environment:`.
 
-To replace an expired token, recreate the secret and restart the container.
+To replace an expired token, recreate the secret and restart the container. Remove the
+secret first:
+
+```ps1
+podman secret rm AzureDevOps__Pat
+```
 
 ## 5. Publish a release
 
@@ -102,5 +119,7 @@ so the image's `org.opencontainers.image.version` label matches it.
 - The token is only added to requests to Azure DevOps. It is never logged and never sent to the browser.
 - The board only answers to the host names in `AllowedHosts`, which stops a malicious web page from reading it through
   DNS rebinding. If you browse to it under another name, add that name, but never `*`.
+- The container trusts every certificate in the mounted certificate folder. Put only the proxy's root CA there and
+  keep the mount read-only (`:ro`).
 - The page runs under a strict Content-Security-Policy (no inline script) and talks only to its own origin.
 - Use a token with only the *Build (Read)* scope and a short expiry, and revoke it when you stop using the board.
