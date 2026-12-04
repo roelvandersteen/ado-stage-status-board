@@ -21,30 +21,59 @@ export const STATE_LABELS = {
 /** Order of the summary in the toolbar. */
 export const SUMMARY_STATES = ['failed', 'waitingForApproval', 'running', 'notStarted', 'succeededWithIssues', 'succeeded'];
 
-/** Reads environment, region and URLs from a query string; unknown values fall back to the defaults. */
+export const MAX_COMMENT_LENGTH = 200;
+
+/**
+ * Reads environment, region and board entries from a query string; unknown values fall back to the defaults.
+ * Each `url` parameter holds one line of the URL list, comment included.
+ */
 export function readSelection(search) {
   const params = new URLSearchParams(search);
   const environment = matchCase(ENVIRONMENTS, params.get('env')) ?? ENVIRONMENTS[0];
   const region = matchCase(REGIONS, params.get('region')) ?? DEFAULT_REGION;
-  const urls = params.getAll('url').map((url) => url.trim()).filter((url) => url.length > 0);
-  return { environment, region, urls };
+  const entries = params.getAll('url').map(parseEntry).filter((entry) => entry.url.length > 0);
+  return { environment, region, entries };
 }
 
 /** Writes the selection back as a query string, URLs last so the short settings stay readable. */
-export function writeSelection({ environment, region, urls }) {
+export function writeSelection({ environment, region, entries }) {
   const params = new URLSearchParams();
   params.set('env', environment);
   params.set('region', region);
-  urls.forEach((url) => params.append('url', url));
+  entries.forEach((entry) => params.append('url', formatEntry(entry)));
   return `?${params.toString()}`;
 }
 
+/** Parses the URL list: one entry per non-empty line. */
 export function parseUrlList(text) {
-  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+  return text.split(/\r?\n/).map(parseEntry).filter((entry) => entry.url.length > 0);
+}
+
+/** Formats entries back into the text of the URL list. */
+export function formatUrlList(entries) {
+  return entries.map(formatEntry).join('\n');
+}
+
+/**
+ * Splits a line into the URL and the comment after it, separated by whitespace.
+ * The comment is cut to {@link MAX_COMMENT_LENGTH} characters; an absent comment is an empty string.
+ */
+export function parseEntry(line) {
+  const [, url = '', rest = ''] = /^(\S*)\s*(.*)$/s.exec(line.trim());
+  const comment = Array.from(rest).slice(0, MAX_COMMENT_LENGTH).join('').trimEnd();
+  return { url, comment };
+}
+
+export function formatEntry({ url, comment }) {
+  return comment ? `${url} ${comment}` : url;
 }
 
 /** Builds what one tile shows for the selected environment and region. */
-export function toTile(run, environment, region, now) {
+export function toTile(run, comment, environment, region, now) {
+  return { ...toStateTile(run, environment, region, now), comment };
+}
+
+function toStateTile(run, environment, region, now) {
   const name = run.pipelineName ?? shortenUrl(run.input);
 
   if (!run.loaded) {

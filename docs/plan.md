@@ -15,6 +15,8 @@ Azure DevOps rate limits.
   - **Pipeline (definition) URLs** — `https://dev.azure.com/{org}/{project}/_build?definitionId={id}`.
     These follow the **latest run on `main`** (`refs/heads/main`), re-resolved periodically so a new
     run replaces the old one on the board.
+- Each URL may be followed by a **comment**, separated by whitespace and cut to 200 characters. Tiles with a
+  comment show a marker that opens the comment in a popup. Comments stay in the page; only the URLs reach the API.
 - An **environment**: `Dev`, `Stg`, `Beta`, `Lt`, `Prd`.
 - A **region**: `WE`, `CUS`, `CN3`. Defaults to `WE`. Every environment/region combination is valid.
 

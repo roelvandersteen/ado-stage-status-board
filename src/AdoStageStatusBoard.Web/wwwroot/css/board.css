@@ -251,6 +251,55 @@ select:focus-visible, textarea:focus-visible, .button:focus-visible, .tile:focus
   text-align: center;
 }
 
+/* Comment: a marker in the tile's bottom-right corner that opens the comment as a popover. */
+.tile-cell { position: relative; }
+
+.comment-marker {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px 10px 10px 3px;
+  background: #fff;
+  color: #1d2330;
+  font: 800 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.comment-marker:hover { transform: scale(1.1); }
+
+.comment-marker:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.comment-popover {
+  max-width: min(320px, calc(100vw - 32px));
+  margin: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Next to the marker where anchor positioning is supported; centred on the screen elsewhere. */
+@supports (position-area: bottom) {
+  .comment-popover {
+    inset: auto;
+    margin: 6px 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .state-running { animation: none; background: var(--running); }
   .tile { transition: none; }

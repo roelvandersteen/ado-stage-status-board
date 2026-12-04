@@ -8,6 +8,8 @@ pipeline or run URLs, pick an environment and region, and every tile shows the s
 - Pipeline URLs follow their latest run on `main`; run URLs show that run.
 - Environment and region are dropdowns; switching them is instant and kept in the page URL for sharing.
 - Clicking a tile opens the run in Azure DevOps.
+- A URL may be followed by a comment (`https://… Hotfix for the login outage`, at most 200 characters); its tile
+  then shows a marker that opens the comment.
 
 See [the plan](docs/plan.md) for the design and [running the board](docs/running.md) for creating the token,
 configuration and container instructions.
