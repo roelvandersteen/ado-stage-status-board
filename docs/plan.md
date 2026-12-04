@@ -17,6 +17,8 @@ Azure DevOps rate limits.
     run replaces the old one on the board.
 - Each URL may be followed by a **comment**, separated by whitespace and cut to 200 characters. Tiles with a
   comment show a marker that opens the comment in a popup. Comments stay in the page; only the URLs reach the API.
+- Arbitrary text may be pasted: only lines starting with `https://dev.azure.com` are kept, every other line is
+  ignored. Applying the list rewrites it to just the kept lines.
 - An **environment**: `Dev`, `Stg`, `Beta`, `Lt`, `Prd`.
 - A **region**: `WE`, `CUS`, `CN3`. Defaults to `WE`. Every environment/region combination is valid.
 
