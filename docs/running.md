@@ -30,13 +30,13 @@ after the file (`/run/secrets/AzureDevOps__Pat`), which keeps the token out of t
 
 ## 3. Run with `dotnet run`
 
-```bash
-cd src/AdoStageStatusBoard.Web
+```pwsh
+cd src\AdoStageStatusBoard.Web
 dotnet user-secrets set "AzureDevOps:Pat" "<personal access token>"
-dotnet run --launch-profile https
+dotnet run
 ```
 
-Then open `https://localhost:7243`. User secrets live in your user profile, outside the repository.
+Then open `http://localhost:5000`. User secrets live in your user profile, outside the repository.
 
 ## 4. Run as a container
 
