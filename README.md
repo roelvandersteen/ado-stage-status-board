@@ -10,6 +10,7 @@ pipeline or run URLs, pick an environment and region, and every tile shows the s
 - Clicking a tile opens the run in Azure DevOps.
 - A URL may be followed by a comment (`https://… Hotfix for the login outage`, at most 200 characters); its tile
   then shows a marker that opens the comment.
+- Paste any text, such as a release note or chat message: only lines starting with `https://dev.azure.com` are used.
 
 See [the plan](docs/plan.md) for the design and [running the board](docs/running.md) for creating the token,
 configuration and container instructions.

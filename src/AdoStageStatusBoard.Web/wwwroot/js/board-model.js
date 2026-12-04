@@ -23,6 +23,9 @@ export const SUMMARY_STATES = ['failed', 'waitingForApproval', 'running', 'notSt
 
 export const MAX_COMMENT_LENGTH = 200;
 
+/** Lines of pasted text that do not start with this are ignored. */
+export const URL_LINE_PREFIX = 'https://dev.azure.com';
+
 /**
  * Reads environment, region and board entries from a query string; unknown values fall back to the defaults.
  * Each `url` parameter holds one line of the URL list, comment included.
@@ -44,9 +47,15 @@ export function writeSelection({ environment, region, entries }) {
   return `?${params.toString()}`;
 }
 
-/** Parses the URL list: one entry per non-empty line. */
+/**
+ * Parses pasted text into entries: one per line that starts with {@link URL_LINE_PREFIX} (leading whitespace and
+ * case ignored). Every other line is ignored, so whole messages or release notes can be pasted.
+ */
 export function parseUrlList(text) {
-  return text.split(/\r?\n/).map(parseEntry).filter((entry) => entry.url.length > 0);
+  return text.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.toLowerCase().startsWith(URL_LINE_PREFIX))
+    .map(parseEntry);
 }
 
 /** Formats entries back into the text of the URL list. */
@@ -59,7 +68,10 @@ export function formatUrlList(entries) {
  * The comment is cut to {@link MAX_COMMENT_LENGTH} characters; an absent comment is an empty string.
  */
 export function parseEntry(line) {
-  const [, url = '', rest = ''] = /^(\S*)\s*(.*)$/s.exec(line.trim());
+  const trimmed = line.trim();
+  const end = trimmed.search(/\s/);
+  const url = end < 0 ? trimmed : trimmed.slice(0, end);
+  const rest = end < 0 ? '' : trimmed.slice(end).trimStart();
   const comment = Array.from(rest).slice(0, MAX_COMMENT_LENGTH).join('').trimEnd();
   return { url, comment };
 }
