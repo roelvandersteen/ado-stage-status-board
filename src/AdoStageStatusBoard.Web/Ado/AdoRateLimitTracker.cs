@@ -1,13 +1,13 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 
 namespace AdoStageStatusBoard.Web.Ado;
 
 /// <summary>
-/// Tracks Azure DevOps rate-limit headers per user and turns them into an <see cref="AdoThrottleStatus" />.
+/// Tracks the Azure DevOps rate-limit headers for the board's personal access token and turns them into an
+/// <see cref="AdoThrottleStatus" />. Azure DevOps meters usage per identity, and the board has exactly one.
 /// <list type="bullet">
-///   <item><c>Retry-After</c> (or a 429 without it) pauses the user's calls.</item>
+///   <item><c>Retry-After</c> (or a 429 without it) pauses all calls.</item>
 ///   <item><c>X-RateLimit-Delay</c> means requests are already being delayed: the slowdown doubles, up to <see cref="MaxSlowdown" />.</item>
 ///   <item><c>X-RateLimit-Remaining</c> below a quarter of <c>X-RateLimit-Limit</c> slows down by at least 2.</item>
 /// </list>
@@ -27,16 +27,14 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
 
     private const double LowRemainingFraction = 0.25;
 
-    private readonly ConcurrentDictionary<string, UserState> _users = new();
+    private readonly Lock _sync = new();
+    private readonly State _state = new();
 
-    public AdoThrottleStatus GetStatus(string userKey)
+    public AdoThrottleStatus GetStatus()
     {
-        if (!_users.TryGetValue(userKey, out UserState? state))
-        {
-            return AdoThrottleStatus.None;
-        }
+        State state = _state;
 
-        lock (state)
+        lock (_sync)
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
             DateTimeOffset? pausedUntil = state.PausedUntil > now ? state.PausedUntil : null;
@@ -46,7 +44,7 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
         }
     }
 
-    public void Record(string userKey, HttpResponseMessage response)
+    public void Record(HttpResponseMessage response)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
         TimeSpan? retryAfter = GetRetryAfter(response, now);
@@ -59,9 +57,9 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
             return;
         }
 
-        UserState state = _users.GetOrAdd(userKey, _ => new UserState());
+        State state = _state;
 
-        lock (state)
+        lock (_sync)
         {
             bool stillUnderPressure = state.LastPressureAt is { } last && now - last < Window;
             double slowdown = stillUnderPressure ? state.Slowdown : 1;
@@ -120,7 +118,7 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
     private static string? GetHeader(HttpResponseMessage response, string header) =>
         response.Headers.TryGetValues(header, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
 
-    private sealed class UserState
+    private sealed class State
     {
         public DateTimeOffset? PausedUntil { get; set; }
 

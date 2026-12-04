@@ -1,39 +1,45 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Tests.Fixtures;
+using AdoStageStatusBoard.Tests.Web.Ado;
 using AdoStageStatusBoard.Web.Ado;
 using AdoStageStatusBoard.Web.Refresh;
+using AdoStageStatusBoard.Web.Security;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using static AdoStageStatusBoard.Tests.Web.Refresh.RefreshTestData;
 
 namespace AdoStageStatusBoard.Tests.Web;
 
+/// <summary>
+/// End-to-end through the real host. The run cache is shared by all requests (and so by these tests), so every test
+/// uses its own build and definition ids.
+/// </summary>
 public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
 {
-    private const string RunUrl = "https://dev.azure.com/contoso/Payments/_build/results?buildId=1234";
-    private const string PipelineUrl = "https://dev.azure.com/contoso/Payments/_build?definitionId=42";
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
+
+    private static readonly IReadOnlyList<TimelineRecord> RecordedTimeline = LoadRecordedTimeline();
 
     private readonly BoardWebApplicationFactory _factory;
 
     public BoardApiTests(BoardWebApplicationFactory factory)
     {
         _factory = factory;
-        factory.AdoClient.ClearReceivedCalls();
-        factory.AdoClient.GetRunAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
-        factory.AdoClient.GetLatestMainRunAsync(Arg.Any<AdoCaller>(), Arg.Any<PipelineReference>(), Arg.Any<CancellationToken>())
-            .Returns(Info(1240, RunStatus.Completed));
-        factory.AdoClient.GetTimelineAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new AdoClientTimeline().Records);
+        factory.AdoClient.GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>())
+            .Returns(call => Info(call.Arg<RunReference>().BuildId, RunStatus.InProgress));
+        factory.AdoClient.GetLatestMainRunAsync(Arg.Any<PipelineReference>(), Arg.Any<CancellationToken>())
+            .Returns(call => Info(call.Arg<PipelineReference>().DefinitionId + 1000, RunStatus.Completed));
+        factory.AdoClient.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(RecordedTimeline);
     }
 
     private sealed record Board(DateTimeOffset GeneratedAt, JsonElement? Throttle, List<BoardRun> Runs);
@@ -43,21 +49,19 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
 
     private sealed record Stage(StageState State, string? Name);
 
-    private sealed record Me(string Name, string AntiforgeryToken);
-
     [Fact]
     public async Task PostBoard_BeforeFirstRefresh_ReturnsUnloadedTiles()
     {
         // Arrange
-        HttpClient client = await SignedInClientAsync("Carol");
+        string url = RunUrl(101);
 
         // Act
-        Board board = await PostBoardAsync(client, RunUrl);
+        Board board = await PostBoardAsync(url);
 
         // Assert
         BoardRun run = Assert.Single(board.Runs);
         Assert.False(run.Loaded);
-        Assert.Equal(RunUrl, run.WebUrl);
+        Assert.Equal(url, run.WebUrl);
         Assert.Null(run.Stages);
     }
 
@@ -65,12 +69,12 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
     public async Task PostBoard_AfterRefresh_ReturnsEveryEnvironmentAndRegion()
     {
         // Arrange
-        HttpClient client = await SignedInClientAsync("Dave");
-        await PostBoardAsync(client, RunUrl, PipelineUrl);
+        string[] urls = [RunUrl(201), PipelineUrl(202)];
+        await PostBoardAsync(urls);
         await RefreshAsync();
 
         // Act
-        Board board = await PostBoardAsync(client, RunUrl, PipelineUrl);
+        Board board = await PostBoardAsync(urls);
 
         // Assert
         Assert.Equal(2, board.Runs.Count);
@@ -83,17 +87,14 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
         Assert.Equal(StageState.WaitingForApproval, run.Stages["Prd-WE"].State);
         Assert.Equal("Prd-WE", run.Stages["Prd-WE"].Name);
         Assert.Equal(StageState.StageNotFound, run.Stages["Lt-CN3"].State);
-        Assert.Equal("https://dev.azure.com/contoso/Payments/_build/results?buildId=1240", board.Runs[1].WebUrl);
+        Assert.Equal("https://dev.azure.com/contoso/Payments/_build/results?buildId=1202", board.Runs[1].WebUrl);
     }
 
     [Fact]
     public async Task PostBoard_InvalidAndDuplicateUrls_ReportedPerTileInOrder()
     {
-        // Arrange
-        HttpClient client = await SignedInClientAsync("Erin");
-
         // Act
-        Board board = await PostBoardAsync(client, "not a url", RunUrl, RunUrl + "&view=logs", " ");
+        Board board = await PostBoardAsync("not a url", RunUrl(301), RunUrl(301) + "&view=logs", " ");
 
         // Assert
         Assert.Equal(3, board.Runs.Count);
@@ -103,63 +104,86 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
     }
 
     [Fact]
-    public async Task PostBoard_WithoutAntiforgeryToken_IsRejected()
-    {
-        // Arrange
-        HttpClient client = CreateClient("Frank");
-
-        // Act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/board", new { urls = new[] { RunUrl } }, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
     public async Task PostBoard_TooManyUrls_IsRejected()
     {
         // Arrange
-        HttpClient client = await SignedInClientAsync("Grace");
-        string[] urls = Enumerable.Range(1, 101).Select(id => $"https://dev.azure.com/contoso/Payments/_build/results?buildId={id}").ToArray();
+        string[] urls = Enumerable.Range(1000, 101).Select(RunUrl).ToArray();
 
         // Act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/board", new { urls }, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await CreateClient().PostAsJsonAsync("/api/board", new { urls }, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public async Task PostBoard_Anonymous_ReturnsUnauthorized()
+    public async Task PostBoard_FormEncodedBody_IsRejected()
     {
-        // Arrange
-        HttpClient client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        // Arrange: what a cross-site HTML form could send without a CORS preflight.
+        using var content = new StringContent($"urls={RunUrl(401)}", Encoding.UTF8, "application/x-www-form-urlencoded");
 
         // Act
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/board", new { urls = new[] { RunUrl } }, TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await CreateClient().PostAsync("/api/board", content, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
     }
 
-    private HttpClient CreateClient(string user)
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("localhost:8080")]
+    [InlineData("127.0.0.1:8080")]
+    public async Task GetPage_LocalHostHeader_ServesBoard(string host)
     {
-        HttpClient client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
-        client.DefaultRequestHeaders.Add(BoardWebApplicationFactory.TestUserHeader, user);
-        return client;
+        // Arrange
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Host = host;
+
+        // Act
+        HttpResponseMessage response = await CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
     }
 
-    private async Task<HttpClient> SignedInClientAsync(string user)
+    [Fact]
+    public async Task PostBoard_ForeignHostHeader_IsRejected()
     {
-        HttpClient client = CreateClient(user);
-        Me? me = await client.GetFromJsonAsync<Me>("/api/me", TestContext.Current.CancellationToken);
-        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", me!.AntiforgeryToken);
-        return client;
+        // Arrange: a DNS-rebinding page reaches the board under its own host name.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/board") { Content = JsonContent.Create(new { urls = new[] { RunUrl(501) } }) };
+        request.Headers.Host = "attacker.example";
+
+        // Act
+        HttpResponseMessage response = await CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    private static async Task<Board> PostBoardAsync(HttpClient client, params string[] urls)
+    [Fact]
+    public async Task AnyResponse_SecurityHeadersPresent()
     {
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/board", new { urls }, TestContext.Current.CancellationToken);
+        // Act
+        HttpResponseMessage response = await CreateClient().GetAsync("/health/live", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(SecurityHeadersMiddleware.ContentSecurityPolicy, response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+    }
+
+    private static string RunUrl(int buildId) => $"https://dev.azure.com/contoso/Payments/_build/results?buildId={buildId}";
+
+    private static string PipelineUrl(int definitionId) => $"https://dev.azure.com/contoso/Payments/_build?definitionId={definitionId}";
+
+    private HttpClient CreateClient() =>
+        _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("http://localhost") });
+
+    private async Task<Board> PostBoardAsync(params string[] urls)
+    {
+        HttpResponseMessage response = await CreateClient().PostAsJsonAsync("/api/board", new { urls }, TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Board>(Json, TestContext.Current.CancellationToken))!;
     }
@@ -167,17 +191,10 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
     private Task RefreshAsync() => _factory.Services.GetRequiredService<RefreshScheduler>().RefreshDueAsync(TestContext.Current.CancellationToken);
 
     /// <summary>The recorded timeline fixture, mapped the way the real client maps it.</summary>
-    private sealed class AdoClientTimeline
+    private static List<TimelineRecord> LoadRecordedTimeline()
     {
-        public IReadOnlyList<TimelineRecord> Records { get; } = LoadRecords();
-
-        private static List<TimelineRecord> LoadRecords()
-        {
-            var handler = Ado.StubHttpMessageHandler.Json(Fixture.Read("timeline.json"));
-            var tokens = Substitute.For<IAdoAccessTokenProvider>();
-            var client = new AdoClient(new HttpClient(handler), tokens, new AdoRateLimitTracker(TimeProvider.System),
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<AdoClient>.Instance);
-            return [.. client.GetTimelineAsync(Alice, Run, CancellationToken.None).GetAwaiter().GetResult()];
-        }
+        var client = new AdoClient(new HttpClient(StubHttpMessageHandler.Json(Fixture.Read("timeline.json"))),
+            new AdoRateLimitTracker(TimeProvider.System), NullLogger<AdoClient>.Instance);
+        return [.. client.GetTimelineAsync(Run, CancellationToken.None).GetAwaiter().GetResult()];
     }
 }

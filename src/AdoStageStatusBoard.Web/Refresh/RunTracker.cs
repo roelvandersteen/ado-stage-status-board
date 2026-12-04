@@ -1,33 +1,38 @@
 using System.Collections.Concurrent;
 using AdoStageStatusBoard.Core.Models;
-using AdoStageStatusBoard.Web.Ado;
 
 namespace AdoStageStatusBoard.Web.Refresh;
 
 /// <summary>
-/// The per-user cache of runs on boards. Entries are keyed by user and run, so data fetched with one user's token is
-/// never served to another user. Runs no board has asked for within <see cref="IdleTimeout" /> are dropped.
+/// The cache of runs on open boards, shared by every board tab: two tabs showing the same run cost one refresh.
+/// Runs no board has asked for within <see cref="IdleTimeout" /> are dropped.
 /// </summary>
 public sealed class RunTracker(TimeProvider timeProvider)
 {
-    internal const int MaxRunsPerUser = 100;
+    internal const int MaxRuns = 200;
+    internal const string CapacityMessage = "Too many runs are being followed; close other boards first.";
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(3);
 
     private readonly ConcurrentDictionary<string, TrackedRun> _runs = new();
 
     /// <summary>Registers interest in the references (resetting their idle timer) and returns what is known about each.</summary>
-    public IReadOnlyList<TrackedRunView> Track(AdoCaller caller, IReadOnlyList<AdoReference> references)
+    public IReadOnlyList<TrackedRunView> Track(IReadOnlyList<AdoReference> references)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
         var views = new List<TrackedRunView>(references.Count);
 
         foreach (AdoReference reference in references)
         {
-            TrackedRun run = _runs.AddOrUpdate(EntryKey(caller.Key, reference), _ => new TrackedRun(caller, reference, now), (_, existing) =>
+            if (!_runs.ContainsKey(reference.Key) && _runs.Count >= MaxRuns)
+            {
+                views.Add(new TrackedRunView(reference, null, new RunError(CapacityMessage, null, now)));
+                continue;
+            }
+
+            TrackedRun run = _runs.AddOrUpdate(reference.Key, _ => new TrackedRun(reference, now), (_, existing) =>
             {
                 lock (existing.Sync)
                 {
-                    existing.Caller = caller;
                     existing.LastRequestedAt = now;
                 }
 
@@ -40,10 +45,10 @@ public sealed class RunTracker(TimeProvider timeProvider)
     }
 
     /// <summary>
-    /// Evicts idle entries and claims the entries that are due, skipping users whose calls are paused. Claimed entries
-    /// are marked in flight; the caller must refresh each and clear the flag.
+    /// Evicts idle entries and claims the entries that are due. Claimed entries are marked in flight; the caller must
+    /// refresh each and clear the flag.
     /// </summary>
-    public IReadOnlyList<TrackedRun> TakeDue(Func<string, bool> isUserPaused)
+    public IReadOnlyList<TrackedRun> TakeDue()
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
         var due = new List<TrackedRun>();
@@ -58,7 +63,7 @@ public sealed class RunTracker(TimeProvider timeProvider)
                     continue;
                 }
 
-                if (run.InFlight || run.NextRefreshAt > now || isUserPaused(run.UserKey))
+                if (run.InFlight || run.NextRefreshAt > now)
                 {
                     continue;
                 }
@@ -72,6 +77,4 @@ public sealed class RunTracker(TimeProvider timeProvider)
     }
 
     internal int Count => _runs.Count;
-
-    private static string EntryKey(string userKey, AdoReference reference) => $"{userKey}|{reference.Key}";
 }

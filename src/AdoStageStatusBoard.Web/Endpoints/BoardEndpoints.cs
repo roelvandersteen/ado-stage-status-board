@@ -2,42 +2,33 @@ using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Core.Parsing;
 using AdoStageStatusBoard.Core.Stages;
 using AdoStageStatusBoard.Web.Ado;
-using AdoStageStatusBoard.Web.Authentication;
 using AdoStageStatusBoard.Web.Refresh;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace AdoStageStatusBoard.Web.Endpoints;
 
 internal static class BoardEndpoints
 {
-    internal const int MaxUrls = RunTracker.MaxRunsPerUser;
+    internal const int MaxUrls = 100;
     internal const int MaxUrlLength = 2048;
     internal const string DuplicateMessage = "This run is already on the board.";
 
     public static IEndpointRouteBuilder MapBoardEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        // POST with an anti-forgery header rather than GET: a request makes the server poll Azure DevOps with the user's
-        // token, which another site must not be able to trigger.
-        endpoints.MapPost(BoardPaths.Api + "/board", GetBoardAsync);
+        // POST with a JSON body rather than GET: a request makes the server poll Azure DevOps, which another site must not
+        // be able to trigger. A cross-site JSON POST needs a CORS preflight, which this app never grants.
+        endpoints.MapPost(BoardPaths.Api + "/board", GetBoard);
         return endpoints;
     }
 
-    private static async Task<Results<Ok<BoardResponse>, BadRequest<string>>> GetBoardAsync(BoardRequest request, HttpContext context,
-        IAntiforgery antiforgery, RunTracker runTracker, AdoRateLimitTracker rateLimitTracker, TimeProvider timeProvider)
+    private static Results<Ok<BoardResponse>, BadRequest<string>> GetBoard(BoardRequest request, RunTracker runTracker, AdoRateLimitTracker rateLimitTracker, TimeProvider timeProvider)
     {
-        if (!await antiforgery.IsRequestValidAsync(context))
-        {
-            return TypedResults.BadRequest("Missing or invalid anti-forgery token.");
-        }
-
         IReadOnlyList<string> urls = request.Urls ?? [];
         if (urls.Count > MaxUrls || urls.Any(url => url is null || url.Length > MaxUrlLength))
         {
             return TypedResults.BadRequest($"At most {MaxUrls} URLs of at most {MaxUrlLength} characters.");
         }
 
-        AdoCaller caller = AdoCallerFactory.FromPrincipal(context.User);
         DateTimeOffset now = timeProvider.GetUtcNow();
 
         List<AdoUrlParseResult> parsed = urls.Where(url => !string.IsNullOrWhiteSpace(url)).Select(AdoUrlParser.Parse).ToList();
@@ -51,7 +42,7 @@ internal static class BoardEndpoints
             }
         }
 
-        Dictionary<string, TrackedRunView> views = runTracker.Track(caller, unique).ToDictionary(view => view.Reference.Key);
+        Dictionary<string, TrackedRunView> views = runTracker.Track(unique).ToDictionary(view => view.Reference.Key);
 
         var emitted = new HashSet<string>();
         var runs = parsed.Select(result =>
@@ -64,7 +55,7 @@ internal static class BoardEndpoints
             return emitted.Add(result.Reference.Key) ? ToView(result.Input, views[result.Reference.Key]) : Rejected(result.Input, DuplicateMessage);
         }).ToList();
 
-        AdoThrottleStatus throttle = rateLimitTracker.GetStatus(caller.Key);
+        AdoThrottleStatus throttle = rateLimitTracker.GetStatus();
         ThrottleView? throttleView = throttle.IsThrottled(now) ? new ThrottleView(throttle.PausedUntil, throttle.SlowdownFactor, throttle.Resource) : null;
         return TypedResults.Ok(new BoardResponse(now, throttleView, runs));
     }

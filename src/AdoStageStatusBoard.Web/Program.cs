@@ -1,11 +1,9 @@
 using AdoStageStatusBoard.Web.Ado;
-using AdoStageStatusBoard.Web.Authentication;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Web.Endpoints;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
-using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 
 namespace AdoStageStatusBoard.Web;
@@ -25,7 +23,7 @@ public sealed class Program
         {
             WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-            // Container secrets: a file /run/secrets/AzureAd__ClientSecret becomes AzureAd:ClientSecret.
+            // Container secrets: a file /run/secrets/AzureDevOps__Pat becomes AzureDevOps:Pat.
             builder.Configuration.AddKeyPerFile(SecretsDirectory, optional: true, reloadOnChange: false);
 
             // preserveStaticLogger: each host owns its logger, so several hosts in one process (tests) do not
@@ -37,24 +35,13 @@ public sealed class Program
                     .Enrich.FromLogContext(),
                 preserveStaticLogger: true);
 
-            builder.Services.Configure<ForwardedHeadersOptions>(options =>
-                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
             builder.Services.AddHealthChecks();
-            builder.Services.AddAntiforgery(options =>
-            {
-                options.HeaderName = "X-CSRF-TOKEN";
-                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-            });
-            builder.Services.AddBoardDataProtection(builder.Configuration);
-            builder.Services.AddBoardAuthentication(builder.Configuration);
-            builder.Services.AddAdoClient();
+            builder.Services.AddAdoClient(builder.Configuration);
             builder.Services.AddRunRefresh();
             builder.Services.ConfigureHttpJsonOptions(options =>
                 options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
             WebApplication app = builder.Build();
-
-            app.UseForwardedHeaders();
 
             if (!app.Environment.IsDevelopment())
             {
@@ -63,15 +50,10 @@ public sealed class Program
 
             app.UseMiddleware<SecurityHeadersMiddleware>();
             app.UseSerilogRequestLogging();
-            app.UseAuthentication();
-            app.UseAuthorization();
-
-            // After authorization, so the fallback policy also protects the static board page.
             app.UseDefaultFiles();
             app.UseStaticFiles();
 
-            app.MapHealthChecks(BoardPaths.HealthLive).AllowAnonymous();
-            app.MapAccountEndpoints();
+            app.MapHealthChecks(BoardPaths.HealthLive);
             app.MapBoardEndpoints();
 
             await app.RunAsync();

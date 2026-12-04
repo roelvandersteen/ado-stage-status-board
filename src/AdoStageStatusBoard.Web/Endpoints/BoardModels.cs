@@ -5,7 +5,7 @@ namespace AdoStageStatusBoard.Web.Endpoints;
 /// <summary>The URLs on the board, in display order.</summary>
 internal sealed record BoardRequest(IReadOnlyList<string>? Urls);
 
-/// <param name="Throttle">Present while Azure DevOps is slowing this user down.</param>
+/// <param name="Throttle">Present while Azure DevOps is slowing the board down.</param>
 internal sealed record BoardResponse(DateTimeOffset GeneratedAt, ThrottleView? Throttle, IReadOnlyList<BoardRunView> Runs);
 
 internal sealed record ThrottleView(DateTimeOffset? PausedUntil, double SlowdownFactor, string? Resource);

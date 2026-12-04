@@ -20,12 +20,10 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
 
     public async Task RefreshAsync(TrackedRun run, CancellationToken cancellationToken)
     {
-        AdoCaller caller;
         RunSnapshot? previous;
         DateTimeOffset nextResolveAt;
         lock (run.Sync)
         {
-            caller = run.Caller;
             previous = run.Snapshot;
             nextResolveAt = run.NextResolveAt;
         }
@@ -36,7 +34,7 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
 
         try
         {
-            (snapshot, nextResolveAt) = await FetchAsync(caller, run.Reference, previous, nextResolveAt, now, cancellationToken);
+            (snapshot, nextResolveAt) = await FetchAsync(run.Reference, previous, nextResolveAt, now, cancellationToken);
         }
         catch (AdoRequestException exception)
         {
@@ -62,7 +60,7 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
             }
         }
 
-        double slowdown = rateLimitTracker.GetStatus(caller.Key).SlowdownFactor;
+        double slowdown = rateLimitTracker.GetStatus().SlowdownFactor;
         TimeSpan interval = Scale(NextInterval(snapshot, error), slowdown * (1 + (Random.Shared.NextDouble() * 2 - 1) * Jitter));
 
         lock (run.Sync)
@@ -97,7 +95,7 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
         return stageRunning ? ActiveInterval : WaitingInterval;
     }
 
-    private async Task<(RunSnapshot Snapshot, DateTimeOffset NextResolveAt)> FetchAsync(AdoCaller caller, AdoReference reference, RunSnapshot? previous,
+    private async Task<(RunSnapshot Snapshot, DateTimeOffset NextResolveAt)> FetchAsync(AdoReference reference, RunSnapshot? previous,
         DateTimeOffset nextResolveAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         RunReference runReference;
@@ -109,7 +107,7 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
                 runReference = run;
                 break;
             case PipelineReference pipeline when previous is null || nextResolveAt <= now:
-                info = await adoClient.GetLatestMainRunAsync(caller, pipeline, cancellationToken) ?? throw new NoMainRunException();
+                info = await adoClient.GetLatestMainRunAsync(pipeline, cancellationToken) ?? throw new NoMainRunException();
                 runReference = new RunReference(pipeline.CollectionUri, pipeline.Project, info.BuildId);
                 nextResolveAt = now + ResolveInterval;
                 break;
@@ -120,8 +118,8 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
                 throw new InvalidOperationException($"Unsupported reference {reference.GetType().Name}.");
         }
 
-        info ??= await adoClient.GetRunAsync(caller, runReference, cancellationToken);
-        IReadOnlyList<TimelineRecord> records = await adoClient.GetTimelineAsync(caller, runReference, cancellationToken);
+        info ??= await adoClient.GetRunAsync(runReference, cancellationToken);
+        IReadOnlyList<TimelineRecord> records = await adoClient.GetTimelineAsync(runReference, cancellationToken);
         return (new RunSnapshot(runReference, info, records, now), nextResolveAt);
     }
 

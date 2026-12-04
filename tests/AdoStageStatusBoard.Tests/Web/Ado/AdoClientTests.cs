@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Claims;
 using System.Text;
 using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Core.Stages;
@@ -7,7 +6,6 @@ using AdoStageStatusBoard.Tests.Fixtures;
 using AdoStageStatusBoard.Web.Ado;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using NSubstitute;
 
 namespace AdoStageStatusBoard.Tests.Web.Ado;
 
@@ -15,25 +13,18 @@ public sealed class AdoClientTests
 {
     private static readonly RunReference Run = new(new Uri("https://dev.azure.com/contoso/"), "My Project", 1234);
     private static readonly PipelineReference Pipeline = new(new Uri("https://dev.azure.com/contoso/"), "My Project", 42);
-    private static readonly AdoCaller Caller = new("tenant/user", new ClaimsPrincipal());
 
-    private readonly IAdoAccessTokenProvider _tokenProvider = Substitute.For<IAdoAccessTokenProvider>();
     private readonly AdoRateLimitTracker _tracker = new(new FakeTimeProvider(DateTimeOffset.Parse("2026-12-03T10:00:00Z")));
 
-    public AdoClientTests()
-    {
-        _tokenProvider.GetAccessTokenAsync(Caller, Arg.Any<CancellationToken>()).Returns("user-token");
-    }
-
     [Fact]
-    public async Task GetRunAsync_RecordedBuild_MapsRunAndSendsUserToken()
+    public async Task GetRunAsync_RecordedBuild_MapsRun()
     {
         // Arrange
         StubHttpMessageHandler handler = StubHttpMessageHandler.Json(Fixture.Read("build.json"));
         AdoClient client = CreateClient(handler);
 
         // Act
-        RunInfo run = await client.GetRunAsync(Caller, Run, TestContext.Current.CancellationToken);
+        RunInfo run = await client.GetRunAsync(Run, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1234, run.BuildId);
@@ -45,8 +36,6 @@ public sealed class AdoClientTests
         Assert.Null(run.Result);
         HttpRequestMessage request = Assert.Single(handler.Requests);
         Assert.Equal("https://dev.azure.com/contoso/My%20Project/_apis/build/builds/1234?api-version=7.1", request.RequestUri!.AbsoluteUri);
-        Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
-        Assert.Equal("user-token", request.Headers.Authorization.Parameter);
     }
 
     [Fact]
@@ -56,7 +45,7 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(StubHttpMessageHandler.Json(Fixture.Read("timeline.json")));
 
         // Act
-        IReadOnlyList<TimelineRecord> records = await client.GetTimelineAsync(Caller, Run, TestContext.Current.CancellationToken);
+        IReadOnlyList<TimelineRecord> records = await client.GetTimelineAsync(Run, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(9, records.Count);
@@ -73,7 +62,7 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent)));
 
         // Act
-        IReadOnlyList<TimelineRecord> records = await client.GetTimelineAsync(Caller, Run, TestContext.Current.CancellationToken);
+        IReadOnlyList<TimelineRecord> records = await client.GetTimelineAsync(Run, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(records);
@@ -87,7 +76,7 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(handler);
 
         // Act
-        RunInfo? run = await client.GetLatestMainRunAsync(Caller, Pipeline, TestContext.Current.CancellationToken);
+        RunInfo? run = await client.GetLatestMainRunAsync(Pipeline, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(run);
@@ -108,7 +97,7 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(StubHttpMessageHandler.Json("""{"count":0,"value":[]}"""));
 
         // Act
-        RunInfo? run = await client.GetLatestMainRunAsync(Caller, Pipeline, TestContext.Current.CancellationToken);
+        RunInfo? run = await client.GetLatestMainRunAsync(Pipeline, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(run);
@@ -125,7 +114,7 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(StubHttpMessageHandler.Json("{}", statusCode));
 
         // Act
-        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Caller, Run, TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(statusCode, exception.StatusCode);
@@ -142,14 +131,14 @@ public sealed class AdoClientTests
         }));
 
         // Act
-        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Caller, Run, TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, exception.StatusCode);
     }
 
     [Fact]
-    public async Task GetRunAsync_TooManyRequests_RecordsThrottleForCaller()
+    public async Task GetRunAsync_TooManyRequests_RecordsThrottle()
     {
         // Arrange
         AdoClient client = CreateClient(new StubHttpMessageHandler(_ =>
@@ -160,10 +149,10 @@ public sealed class AdoClientTests
         }));
 
         // Act
-        await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Caller, Run, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.NotNull(_tracker.GetStatus(Caller.Key).PausedUntil);
+        Assert.NotNull(_tracker.GetStatus().PausedUntil);
     }
 
     [Fact]
@@ -173,10 +162,10 @@ public sealed class AdoClientTests
         AdoClient client = CreateClient(new StubHttpMessageHandler(_ => throw new HttpRequestException("connection refused")));
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Caller, Run, TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
         Assert.Null(exception.StatusCode);
     }
 
     private AdoClient CreateClient(StubHttpMessageHandler handler) =>
-        new(new HttpClient(handler), _tokenProvider, _tracker, NullLogger<AdoClient>.Instance);
+        new(new HttpClient(handler), _tracker, NullLogger<AdoClient>.Instance);
 }

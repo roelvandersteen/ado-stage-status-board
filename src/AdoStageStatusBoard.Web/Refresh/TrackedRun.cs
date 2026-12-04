@@ -1,22 +1,16 @@
 using AdoStageStatusBoard.Core.Models;
-using AdoStageStatusBoard.Web.Ado;
 
 namespace AdoStageStatusBoard.Web.Refresh;
 
 /// <summary>
-/// One run or pipeline a user's board shows, with its refresh schedule. Mutable state is guarded by
-/// <see cref="Sync" />; snapshots themselves are immutable.
+/// One run or pipeline on the board, with its refresh schedule. Mutable state is guarded by <see cref="Sync" />;
+/// snapshots themselves are immutable.
 /// </summary>
-public sealed class TrackedRun(AdoCaller caller, AdoReference reference, DateTimeOffset now)
+public sealed class TrackedRun(AdoReference reference, DateTimeOffset now)
 {
     public object Sync { get; } = new();
 
     public AdoReference Reference { get; } = reference;
-
-    public string UserKey { get; } = caller.Key;
-
-    /// <summary>The principal from the user's most recent board request; used to acquire their token.</summary>
-    public AdoCaller Caller { get; set; } = caller;
 
     public DateTimeOffset LastRequestedAt { get; set; } = now;
 

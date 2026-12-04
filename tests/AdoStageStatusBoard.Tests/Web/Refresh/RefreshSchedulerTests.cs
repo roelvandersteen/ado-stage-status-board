@@ -35,53 +35,54 @@ public sealed class RefreshSchedulerTests
         _scheduler = new RefreshScheduler(_tracker, _rateLimits, services.GetRequiredService<IServiceScopeFactory>(), _time,
             NullLogger<RefreshScheduler>.Instance);
 
-        _client.GetRunAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
-        _client.GetTimelineAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns([]);
+        _client.GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
+        _client.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns([]);
     }
 
     [Fact]
-    public async Task RefreshDueAsync_TrackedRuns_RefreshesEachWithItsOwnCaller()
+    public async Task RefreshDueAsync_TrackedRuns_RefreshesEach()
     {
         // Arrange
-        _tracker.Track(Alice, [Run]);
-        _tracker.Track(Bob, [Run]);
+        var other = new RunReference(Collection, "Payments", 5678);
+        _tracker.Track([Run, other]);
+        _tracker.Track([Run]);
 
         // Act
         await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        await _client.Received(1).GetRunAsync(Alice, Run, Arg.Any<CancellationToken>());
-        await _client.Received(1).GetRunAsync(Bob, Run, Arg.Any<CancellationToken>());
-        Assert.All(_tracker.Track(Alice, [Run]), view => Assert.NotNull(view.Snapshot));
+        await _client.Received(1).GetRunAsync(Run, Arg.Any<CancellationToken>());
+        await _client.Received(1).GetRunAsync(other, Arg.Any<CancellationToken>());
+        Assert.All(_tracker.Track([Run, other]), view => Assert.NotNull(view.Snapshot));
     }
 
     [Fact]
-    public async Task RefreshDueAsync_UserPausedByRetryAfter_IsSkipped()
+    public async Task RefreshDueAsync_PausedByRetryAfter_RefreshesNothing()
     {
         // Arrange
-        _tracker.Track(Alice, [Run]);
+        _tracker.Track([Run]);
         var response = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
         response.Headers.TryAddWithoutValidation("Retry-After", "30");
-        _rateLimits.Record(Alice.Key, response);
+        _rateLimits.Record(response);
 
         // Act
         await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        await _client.DidNotReceive().GetRunAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
+        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task RefreshDueAsync_RefreshedRun_IsNotDueAgainUntilInterval()
     {
         // Arrange
-        _tracker.Track(Alice, [Run]);
+        _tracker.Track([Run]);
         await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
 
         // Act
         await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        await _client.Received(1).GetRunAsync(Alice, Run, Arg.Any<CancellationToken>());
+        await _client.Received(1).GetRunAsync(Run, Arg.Any<CancellationToken>());
     }
 }

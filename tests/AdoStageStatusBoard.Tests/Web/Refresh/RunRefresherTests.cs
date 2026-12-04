@@ -21,7 +21,7 @@ public sealed class RunRefresherTests
     {
         _rateLimits = new AdoRateLimitTracker(_time);
         _refresher = new RunRefresher(_client, _rateLimits, _time, NullLogger<RunRefresher>.Instance);
-        _client.GetTimelineAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>())
+        _client.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>())
             .Returns([Stage("Dev-WE", TimelineRecordState.InProgress)]);
     }
 
@@ -29,7 +29,7 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_Run_StoresSnapshotAndClearsInFlight()
     {
         // Arrange
-        _client.GetRunAsync(Alice, Run, Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
+        _client.GetRunAsync(Run, Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
         TrackedRun run = Tracked(Run);
 
         // Act
@@ -48,7 +48,7 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_PipelineFirstTime_ResolvesLatestMainRunWithoutExtraRunCall()
     {
         // Arrange
-        _client.GetLatestMainRunAsync(Alice, Pipeline, Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
+        _client.GetLatestMainRunAsync(Pipeline, Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
         TrackedRun run = Tracked(Pipeline);
 
         // Act
@@ -56,16 +56,16 @@ public sealed class RunRefresherTests
 
         // Assert
         Assert.Equal(new RunReference(Collection, "Payments", 1240), run.Snapshot!.Run);
-        await _client.DidNotReceive().GetRunAsync(Arg.Any<AdoCaller>(), Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
-        await _client.Received(1).GetTimelineAsync(Alice, new RunReference(Collection, "Payments", 1240), Arg.Any<CancellationToken>());
+        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
+        await _client.Received(1).GetTimelineAsync(new RunReference(Collection, "Payments", 1240), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task RefreshAsync_PipelineWithinResolveInterval_RefreshesKnownRun()
     {
         // Arrange
-        _client.GetLatestMainRunAsync(Alice, Pipeline, Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
-        _client.GetRunAsync(Alice, Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
+        _client.GetLatestMainRunAsync(Pipeline, Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
+        _client.GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1240, RunStatus.InProgress));
         TrackedRun run = Tracked(Pipeline);
         await _refresher.RefreshAsync(run, TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromSeconds(30));
@@ -74,15 +74,15 @@ public sealed class RunRefresherTests
         await _refresher.RefreshAsync(run, TestContext.Current.CancellationToken);
 
         // Assert
-        await _client.Received(1).GetLatestMainRunAsync(Alice, Pipeline, Arg.Any<CancellationToken>());
-        await _client.Received(1).GetRunAsync(Alice, new RunReference(Collection, "Payments", 1240), Arg.Any<CancellationToken>());
+        await _client.Received(1).GetLatestMainRunAsync(Pipeline, Arg.Any<CancellationToken>());
+        await _client.Received(1).GetRunAsync(new RunReference(Collection, "Payments", 1240), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task RefreshAsync_PipelineAfterResolveInterval_PicksUpNewerRun()
     {
         // Arrange
-        _client.GetLatestMainRunAsync(Alice, Pipeline, Arg.Any<CancellationToken>())
+        _client.GetLatestMainRunAsync(Pipeline, Arg.Any<CancellationToken>())
             .Returns(Info(1240, RunStatus.InProgress), Info(1250, RunStatus.NotStarted));
         TrackedRun run = Tracked(Pipeline);
         await _refresher.RefreshAsync(run, TestContext.Current.CancellationToken);
@@ -99,7 +99,7 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_PipelineWithoutMainRun_ReportsError()
     {
         // Arrange
-        _client.GetLatestMainRunAsync(Alice, Pipeline, Arg.Any<CancellationToken>()).Returns((RunInfo?)null);
+        _client.GetLatestMainRunAsync(Pipeline, Arg.Any<CancellationToken>()).Returns((RunInfo?)null);
         TrackedRun run = Tracked(Pipeline);
 
         // Act
@@ -114,7 +114,7 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_AdoFailsAfterEarlierSuccess_KeepsStaleSnapshotAndReportsError()
     {
         // Arrange
-        _client.GetRunAsync(Alice, Run, Arg.Any<CancellationToken>())
+        _client.GetRunAsync(Run, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(Info(1234, RunStatus.InProgress)), Task.FromException<RunInfo>(new AdoRequestException("Boom", HttpStatusCode.BadGateway)));
         TrackedRun run = Tracked(Run);
         await _refresher.RefreshAsync(run, TestContext.Current.CancellationToken);
@@ -133,7 +133,7 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_UnexpectedException_ReportsGenericError()
     {
         // Arrange
-        _client.GetRunAsync(Alice, Run, Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("secret detail"));
+        _client.GetRunAsync(Run, Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("secret detail"));
         TrackedRun run = Tracked(Run);
 
         // Act
@@ -147,10 +147,10 @@ public sealed class RunRefresherTests
     public async Task RefreshAsync_UserSlowedDown_ScalesInterval()
     {
         // Arrange
-        _client.GetRunAsync(Alice, Run, Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
+        _client.GetRunAsync(Run, Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
         var pressure = new HttpResponseMessage(HttpStatusCode.OK);
         pressure.Headers.TryAddWithoutValidation("X-RateLimit-Delay", "1");
-        _rateLimits.Record(Alice.Key, pressure);
+        _rateLimits.Record(pressure);
         TrackedRun run = Tracked(Run);
 
         // Act
@@ -192,7 +192,7 @@ public sealed class RunRefresherTests
         Assert.Equal(RunRefresher.PermanentErrorInterval, RunRefresher.NextInterval(null, new RunError("x", statusCode, DateTimeOffset.UnixEpoch)));
     }
 
-    private TrackedRun Tracked(AdoReference reference) => new(Alice, reference, _time.GetUtcNow()) { InFlight = true };
+    private TrackedRun Tracked(AdoReference reference) => new(reference, _time.GetUtcNow()) { InFlight = true };
 
     private void AssertNextRefreshAround(TrackedRun run, TimeSpan expected)
     {
