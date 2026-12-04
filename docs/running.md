@@ -49,8 +49,7 @@ podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
 ```
 
 `latest` and `1`, `1.2`, `1.2.3` follow stable releases; a pre-release such as `1.3.0-rc.1` only gets its own tag.
-While the package is private, log in first with `podman login ghcr.io`, using your GitHub user name and a token with
-the `read:packages` scope.
+The image is public: no `podman login` or GitHub account is needed to pull it.
 
 Use `ghcr.io/roelvandersteen/ado-stage-status-board:latest` in place of `ado-stage-status-board:latest` below.
 
@@ -93,6 +92,25 @@ git push origin v1.2.3
 
 CI builds and tests the tagged commit, then publishes the image. MinVer derives the app version from the same tag,
 so the image's `org.opencontainers.image.version` label matches it.
+
+### First release only: make the package public
+
+GitHub Container Registry creates every new package as **private**, even for a public repository, and the visibility can
+only be changed on github.com. After the first image is published, once:
+
+1. Open the repository on GitHub → **Packages** → **ado-stage-status-board** → **Package settings**.
+2. Under **Danger Zone**, choose **Change visibility** → **Public**.
+
+This cannot be undone: a public package cannot be made private again. Later releases go to the same package and stay
+public. The image's `org.opencontainers.image.source` label links the package to this repository, so it appears there
+and the workflow keeps write access to it.
+
+Check that it worked from a machine that is not logged in to ghcr.io:
+
+```bash
+podman logout ghcr.io
+podman pull ghcr.io/roelvandersteen/ado-stage-status-board:latest
+```
 
 ## Security notes
 
