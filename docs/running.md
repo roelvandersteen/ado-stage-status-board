@@ -155,7 +155,8 @@ git push origin v1.2.3
 ```
 
 CI builds and tests the tagged commit, then publishes the image. MinVer derives the app version from the same tag,
-so the image's `org.opencontainers.image.version` label matches it.
+so the image's `org.opencontainers.image.version` label matches it. The board shows that version next to its
+title, and the startup log line and `--check` output include it.
 
 ## Security notes
 

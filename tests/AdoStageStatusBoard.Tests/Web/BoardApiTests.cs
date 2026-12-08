@@ -44,7 +44,7 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
         factory.AdoClient.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(RecordedTimeline);
     }
 
-    private sealed record Board(DateTimeOffset GeneratedAt, JsonElement? Throttle, Connection? Connection, List<BoardRun> Runs);
+    private sealed record Board(DateTimeOffset GeneratedAt, string Version, JsonElement? Throttle, Connection? Connection, List<BoardRun> Runs);
 
     private sealed record Connection(AdoConnectionProblem Problem, string Message);
 
@@ -67,6 +67,7 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
         Assert.False(run.Loaded);
         Assert.Equal(url, run.WebUrl);
         Assert.Null(run.Stages);
+        Assert.Equal(AppVersion.Current, board.Version);
     }
 
     [Fact]

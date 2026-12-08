@@ -55,6 +55,7 @@ public sealed class Program
                 options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
             WebApplication app = builder.Build();
+            app.Logger.LogInformation("Stage Status Board {Version} starting.", AppVersion.Current);
             app.Services.GetRequiredService<TrustStoreInspector>().LogTrustConfiguration();
             if (AdoServiceCollectionExtensions.DescribePatProblem(app.Configuration[PatSetting]) is { } patProblem)
             {

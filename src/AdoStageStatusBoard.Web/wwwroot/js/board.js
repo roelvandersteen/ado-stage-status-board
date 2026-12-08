@@ -21,6 +21,7 @@ const elements = {
   summary: document.getElementById('summary'),
   throttle: document.getElementById('throttle'),
   updated: document.getElementById('updated'),
+  version: document.getElementById('version'),
 };
 
 let selection = readSelection(window.location.search);
@@ -131,6 +132,7 @@ function render() {
   renderSummary(tiles);
   renderThrottle();
   renderConnection();
+  renderVersion();
   renderClock();
 }
 
@@ -213,6 +215,10 @@ function renderConnection() {
   if (!connection) return;
   const retryAt = new Date(connection.retryAt).toLocaleTimeString();
   elements.connection.textContent = `${connection.message} Refreshing is paused; next attempt at ${retryAt}.`;
+}
+
+function renderVersion() {
+  elements.version.textContent = lastBoard ? `v${lastBoard.version}` : '';
 }
 
 function renderClock() {

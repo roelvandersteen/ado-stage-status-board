@@ -6,9 +6,10 @@ namespace AdoStageStatusBoard.Web.Endpoints;
 /// <summary>The URLs on the board, in display order.</summary>
 internal sealed record BoardRequest(IReadOnlyList<string>? Urls);
 
+/// <param name="Version">The app version, shown discreetly on the page.</param>
 /// <param name="Throttle">Present while Azure DevOps is slowing the board down.</param>
 /// <param name="Connection">Present while Azure DevOps cannot be used at all (rejected token, TLS failure).</param>
-internal sealed record BoardResponse(DateTimeOffset GeneratedAt, ThrottleView? Throttle, ConnectionView? Connection, IReadOnlyList<BoardRunView> Runs);
+internal sealed record BoardResponse(DateTimeOffset GeneratedAt, string Version, ThrottleView? Throttle, ConnectionView? Connection, IReadOnlyList<BoardRunView> Runs);
 
 /// <param name="RetryAt">When the board next tries Azure DevOps.</param>
 internal sealed record ConnectionView(AdoConnectionProblem Problem, string Message, DateTimeOffset Since, DateTimeOffset RetryAt);

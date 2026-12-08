@@ -68,7 +68,7 @@ internal sealed class SetupCheck(TrustStoreInspector trustStoreInspector, IAdoCl
             reference = parsed.Reference;
         }
 
-        await output.WriteLineAsync("Stage Status Board setup check");
+        await output.WriteLineAsync($"Stage Status Board {AppVersion.Current} setup check");
         await output.WriteLineAsync();
 
         List<CheckLine> lines = [.. CheckTrustedCertificates()];
