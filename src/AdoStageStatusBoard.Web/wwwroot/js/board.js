@@ -17,6 +17,7 @@ const elements = {
   applyUrls: document.getElementById('apply-urls'),
   board: document.getElementById('board'),
   message: document.getElementById('message'),
+  connection: document.getElementById('connection'),
   summary: document.getElementById('summary'),
   throttle: document.getElementById('throttle'),
   updated: document.getElementById('updated'),
@@ -129,6 +130,7 @@ function render() {
 
   renderSummary(tiles);
   renderThrottle();
+  renderConnection();
   renderClock();
 }
 
@@ -203,6 +205,14 @@ function renderThrottle() {
   if (!throttle) return;
   elements.throttle.textContent = throttle.pausedUntil ? 'Azure DevOps paused requests' : `Refreshing ${throttle.slowdownFactor}× slower`;
   elements.throttle.title = throttle.resource ? `Azure DevOps rate limit: ${throttle.resource}` : 'Azure DevOps rate limit';
+}
+
+function renderConnection() {
+  const connection = lastBoard?.connection;
+  elements.connection.hidden = !connection;
+  if (!connection) return;
+  const retryAt = new Date(connection.retryAt).toLocaleTimeString();
+  elements.connection.textContent = `${connection.message} Refreshing is paused; next attempt at ${retryAt}.`;
 }
 
 function renderClock() {

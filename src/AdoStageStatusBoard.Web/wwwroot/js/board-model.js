@@ -26,6 +26,9 @@ export const MAX_COMMENT_LENGTH = 200;
 /** Lines of pasted text that do not start with this are ignored. */
 export const URL_LINE_PREFIX = 'https://dev.azure.com';
 
+/** Tile tooltip for an error the connection banner already explains. */
+export const CONNECTION_ERROR_TEXT = 'Azure DevOps cannot be used right now; see the message above the board.';
+
 /**
  * Reads environment, region and board entries from a query string; unknown values fall back to the defaults.
  * Each `url` parameter holds one line of the URL list, comment included.
@@ -92,8 +95,12 @@ function toStateTile(run, environment, region, now) {
     return { name, state: 'loading', href: run.webUrl, details: '', title: run.input, stale: false };
   }
 
+  // A board-wide connection problem is explained once, above the board, not on every tile.
+  const error = run.connectionError ? CONNECTION_ERROR_TEXT : run.error;
+
   if (!run.stages) {
-    return { name, state: 'error', href: run.webUrl, details: run.error ?? '', title: `${run.input}\n${run.error ?? ''}`, stale: false };
+    const details = run.connectionError ? '' : error ?? '';
+    return { name, state: 'error', href: run.webUrl, details, title: `${run.input}\n${error ?? ''}`, stale: false };
   }
 
   const stage = run.stages[`${environment}-${region}`];
@@ -103,7 +110,7 @@ function toStateTile(run, environment, region, now) {
     `${name} — ${STATE_LABELS[state]}`,
     stage?.name ? `Stage: ${stage.name}` : `No ${environment}-${region} stage`,
     run.buildNumber ? `Run: ${run.buildNumber}` : null,
-    run.error ? `Last refresh failed: ${run.error}` : null,
+    error ? `Last refresh failed: ${error}` : null,
   ].filter(Boolean).join('\n');
 
   return { name, state, href: run.webUrl, details, title, stale: Boolean(run.error) };
