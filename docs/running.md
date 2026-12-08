@@ -100,6 +100,21 @@ secret first:
 podman secret rm AzureDevOps__Pat
 ```
 
+### Troubleshooting a TLS-inspecting proxy
+
+When the tiles say *The secure connection to Azure DevOps failed*, check the container log (`podman logs stage-board`):
+
+- At startup the board lists every certificate it found in `SSL_CERT_DIR` and `SSL_CERT_FILE` (the image's own
+  `/etc/ssl/certs` is not listed). It warns about an empty file (the export filter matched nothing), a folder that does
+  not exist (the volume is not mounted), and a certificate that has expired or is not a root CA.
+- On a failed connection it logs the chain the server presented, with the status of each certificate. `UntrustedRoot`
+  on the last certificate means its issuer is not in the mounted folder. `PartialChain` means an intermediate is
+  missing. `RevocationStatusUnknown` or `OfflineRevocation` mean the proxy's revocation list cannot be reached from
+  the container.
+
+The exception that follows says the certificate was *rejected by the provided RemoteCertificateValidationCallback*.
+The callback only logs the chain and leaves the decision to .NET's normal validation.
+
 ## 5. Publish a release
 
 Tag a commit on `main` with a version and push the tag:
