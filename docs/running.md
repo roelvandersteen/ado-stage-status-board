@@ -8,7 +8,7 @@ run on your own machine: with `dotnet run` or as a local container.
 In Azure DevOps, open **User settings** → **Personal access tokens** → **New Token**:
 
 1. **Organization:** the organization the pipelines live in.
-2. **Expiration:** as short as is practical; the board shows an error on every tile once the token expires.
+2. **Expiration:** as short as is practical; once the token expires, the board says so above the tiles.
 3. **Scopes:** *Custom defined* → **Build** → **Read**. Nothing else is needed.
 
 Copy the token: it is shown once.
@@ -99,6 +99,18 @@ secret first:
 ```ps1
 podman secret rm AzureDevOps__Pat
 ```
+
+### When Azure DevOps cannot be used
+
+When Azure DevOps rejects the token, or the TLS connection to it fails, the board shows one message above the tiles
+and pauses all refreshes. It tries again with one run after 30 seconds, then waits twice as long after each failure,
+up to five minutes. Once a request works again, every run is refreshed straight away. The log has one warning when the
+problem starts and one line when it is resolved.
+
+`/health/ready` answers 503 during such a problem, while `/health/live` stays 200 as long as the app runs.
+
+At startup the board warns when the token starts or ends with whitespace or a line break. That usually means the
+secret was written with a trailing newline: use `Write-Output -NoNewline` as shown above.
 
 ### Troubleshooting a TLS-inspecting proxy
 

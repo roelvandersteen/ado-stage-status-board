@@ -108,6 +108,9 @@ through `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Delay`, `X-Ra
 - **Bounded concurrency** (at most four requests in flight) with jitter, so a board of 50 runs does not burst.
 - **Header-driven backoff:** a `Retry-After` pauses all refreshes for the given time; `X-RateLimit-Delay` or a
   low `X-RateLimit-Remaining` multiplies the intervals until the headers clear.
+- **Board-wide failures pause everything:** a rejected token or a failed TLS handshake affects every call, so all
+  refreshes stop; one run tests the connection after a backoff (30 s, doubling up to 5 min) instead of every run
+  failing on its own schedule.
 
 ## 4. Authentication and credential safety
 
