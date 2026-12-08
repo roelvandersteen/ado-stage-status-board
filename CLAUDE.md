@@ -35,6 +35,8 @@ AdoStageStatusBoard.slnx
 - No optional `CancellationToken` parameters (`= default`); callers pass one explicitly.
 - Use `record` for DTOs and value objects; primary constructors for DI.
 - Repeated string values go into constants; prefer `nameof(...)` where it expresses the value.
+- Say "TLS", not "SSL", in names, messages, logs and docs. Keep "SSL" only in external identifiers
+  (`SSL_CERT_DIR`, `SslStream`, `SslPolicyErrors`, .NET's own exception text).
 - Frontend: static files in `wwwroot`, vanilla ES modules, no build pipeline, no inline scripts (CSP).
 - The Azure DevOps personal access token (`AzureDevOps:Pat`) never reaches the browser, logs or committed config.
   There is no sign-in: the board is localhost-only, guarded by `AllowedHosts` host filtering.
