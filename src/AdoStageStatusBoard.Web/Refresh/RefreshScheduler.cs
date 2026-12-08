@@ -6,11 +6,14 @@ namespace AdoStageStatusBoard.Web.Refresh;
 /// <summary>
 /// Ticks every second and refreshes the tracked runs that are due. Browsers never trigger Azure DevOps calls; only this
 /// scheduler does. At most <see cref="MaxConcurrent" /> calls are in flight, and nothing is refreshed while Azure DevOps
-/// has paused the board (<c>Retry-After</c>).
+/// has paused the board (<c>Retry-After</c>). While Azure DevOps cannot be used at all (see
+/// <see cref="AdoConnectionMonitor" />), one run at a time tests the connection after each backoff; once it works
+/// again, every run is refreshed straight away.
 /// </summary>
 public sealed class RefreshScheduler(
     RunTracker runTracker,
     AdoRateLimitTracker rateLimitTracker,
+    AdoConnectionMonitor connectionMonitor,
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
     ILogger<RefreshScheduler> logger) : BackgroundService
@@ -20,13 +23,39 @@ public sealed class RefreshScheduler(
 
     private readonly SemaphoreSlim _gate = new(MaxConcurrent);
     private readonly ConcurrentDictionary<Task, byte> _pending = new();
+    private readonly Lock _connectionSync = new();
+    private Task _probe = Task.CompletedTask;
+    private bool _wasDisconnected;
 
     /// <summary>Starts refreshing every due run and returns a task that completes when those refreshes are done.</summary>
     internal Task RefreshDueAsync(CancellationToken cancellationToken)
     {
-        if (rateLimitTracker.GetStatus().PausedUntil > timeProvider.GetUtcNow())
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        if (rateLimitTracker.GetStatus().PausedUntil > now)
         {
             return Task.CompletedTask;
+        }
+
+        AdoConnectionStatus? connection = connectionMonitor.GetStatus();
+        lock (_connectionSync)
+        {
+            if (connection is not null)
+            {
+                _wasDisconnected = true;
+                if (connection.RetryAt > now || !_probe.IsCompleted)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _probe = runTracker.TakeNext() is { } probe ? RefreshOneAsync(probe, cancellationToken) : Task.CompletedTask;
+                return _probe;
+            }
+
+            if (_wasDisconnected)
+            {
+                _wasDisconnected = false;
+                runTracker.MakeAllDue();
+            }
         }
 
         IReadOnlyList<TrackedRun> due = runTracker.TakeDue();

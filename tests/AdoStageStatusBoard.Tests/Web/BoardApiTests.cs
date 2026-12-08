@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Tests.Fixtures;
 using AdoStageStatusBoard.Tests.Web.Ado;
+using AdoStageStatusBoard.Web;
 using AdoStageStatusBoard.Web.Ado;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
@@ -43,10 +44,12 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
         factory.AdoClient.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(RecordedTimeline);
     }
 
-    private sealed record Board(DateTimeOffset GeneratedAt, JsonElement? Throttle, List<BoardRun> Runs);
+    private sealed record Board(DateTimeOffset GeneratedAt, JsonElement? Throttle, Connection? Connection, List<BoardRun> Runs);
+
+    private sealed record Connection(AdoConnectionProblem Problem, string Message);
 
     private sealed record BoardRun(string Input, bool Loaded, string? WebUrl, string? PipelineName, string? BuildNumber, string? Error,
-        Dictionary<string, Stage>? Stages);
+        bool ConnectionError, Dictionary<string, Stage>? Stages);
 
     private sealed record Stage(StageState State, string? Name);
 
@@ -175,6 +178,72 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
     }
 
+    [Fact]
+    public async Task GetHealth_AzureDevOpsUsable_LiveAndReady()
+    {
+        // Act
+        HttpResponseMessage live = await CreateClient().GetAsync(BoardPaths.HealthLive, TestContext.Current.CancellationToken);
+        HttpResponseMessage ready = await CreateClient().GetAsync(BoardPaths.HealthReady, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetHealth_PatRejected_LiveButNotReady()
+    {
+        // Arrange
+        var monitor = _factory.Services.GetRequiredService<AdoConnectionMonitor>();
+        monitor.RecordFailure(AdoConnectionProblem.PatRejected, AdoClient.PatRejectedMessage, null);
+
+        try
+        {
+            // Act
+            HttpResponseMessage live = await CreateClient().GetAsync(BoardPaths.HealthLive, TestContext.Current.CancellationToken);
+            HttpResponseMessage ready = await CreateClient().GetAsync(BoardPaths.HealthReady, TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        }
+        finally
+        {
+            monitor.RecordSuccess();
+        }
+    }
+
+    [Fact]
+    public async Task PostBoard_PatRejected_ReportsConnectionOnceAndFlagsTileErrors()
+    {
+        // Arrange
+        var monitor = _factory.Services.GetRequiredService<AdoConnectionMonitor>();
+        string url = RunUrl(131);
+        _factory.AdoClient.GetRunAsync(Arg.Is<RunReference>(run => run.BuildId == 131), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<RunInfo>(new AdoRequestException(AdoClient.PatRejectedMessage, HttpStatusCode.Unauthorized)
+            {
+                ConnectionProblem = AdoConnectionProblem.PatRejected
+            }));
+        await PostBoardAsync(url);
+        await RefreshAsync();
+        monitor.RecordFailure(AdoConnectionProblem.PatRejected, AdoClient.PatRejectedMessage, null);
+
+        try
+        {
+            // Act
+            Board board = await PostBoardAsync(url);
+
+            // Assert
+            Assert.Equal(AdoConnectionProblem.PatRejected, board.Connection?.Problem);
+            Assert.Equal(AdoClient.PatRejectedMessage, board.Connection?.Message);
+            Assert.True(Assert.Single(board.Runs).ConnectionError);
+        }
+        finally
+        {
+            monitor.RecordSuccess();
+        }
+    }
+
     private static string RunUrl(int buildId) => $"https://dev.azure.com/contoso/Payments/_build/results?buildId={buildId}";
 
     private static string PipelineUrl(int definitionId) => $"https://dev.azure.com/contoso/Payments/_build?definitionId={definitionId}";
@@ -196,7 +265,7 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
     {
         var client = new AdoClient(new HttpClient(StubHttpMessageHandler.Json(Fixture.Read("timeline.json"))),
             new AdoRateLimitTracker(TimeProvider.System), new TlsDiagnostics(TimeProvider.System, NullLogger<TlsDiagnostics>.Instance),
-            NullLogger<AdoClient>.Instance);
+            new AdoConnectionMonitor(TimeProvider.System, NullLogger<AdoConnectionMonitor>.Instance), NullLogger<AdoClient>.Instance);
         return [.. client.GetTimelineAsync(Run, CancellationToken.None).GetAwaiter().GetResult()];
     }
 }

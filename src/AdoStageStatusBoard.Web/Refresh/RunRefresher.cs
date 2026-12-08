@@ -38,19 +38,21 @@ public sealed class RunRefresher(IAdoClient adoClient, AdoRateLimitTracker rateL
         }
         catch (AdoRequestException exception)
         {
-            logger.LogInformation("Refreshing {Run} failed: {Message}", run.Reference.Key, exception.Message);
-            error = new RunError(exception.Message, exception.StatusCode, now);
+            // A connection problem is logged once by AdoConnectionMonitor, not for every run.
+            logger.Log(exception.ConnectionProblem is null ? LogLevel.Information : LogLevel.Debug, "Refreshing {Run} failed: {Message}",
+                run.Reference.Key, exception.Message);
+            error = new RunError(exception.Message, exception.StatusCode, now, exception.ConnectionProblem is not null);
         }
         catch (NoMainRunException)
         {
             snapshot = null;
-            error = new RunError(NoMainRunMessage, null, now);
+            error = new RunError(NoMainRunMessage, null, now, false);
             nextResolveAt = now + ResolveInterval;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError(exception, "Refreshing {Run} failed unexpectedly", run.Reference.Key);
-            error = new RunError(UnexpectedErrorMessage, null, now);
+            error = new RunError(UnexpectedErrorMessage, null, now, false);
         }
         finally
         {

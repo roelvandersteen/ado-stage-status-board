@@ -16,7 +16,15 @@ public sealed class AdoClientTests
     private static readonly RunReference Run = new(new Uri("https://dev.azure.com/contoso/"), "My Project", 1234);
     private static readonly PipelineReference Pipeline = new(new Uri("https://dev.azure.com/contoso/"), "My Project", 42);
 
-    private readonly AdoRateLimitTracker _tracker = new(new FakeTimeProvider(DateTimeOffset.Parse("2026-12-03T10:00:00Z")));
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero));
+    private readonly AdoRateLimitTracker _tracker;
+    private readonly AdoConnectionMonitor _monitor;
+
+    public AdoClientTests()
+    {
+        _tracker = new AdoRateLimitTracker(_time);
+        _monitor = new AdoConnectionMonitor(_time, NullLogger<AdoConnectionMonitor>.Instance);
+    }
 
     [Fact]
     public async Task GetRunAsync_RecordedBuild_MapsRun()
@@ -140,6 +148,109 @@ public sealed class AdoClientTests
     }
 
     [Fact]
+    public async Task GetRunAsync_Unauthorized_RecordsConnectionProblem()
+    {
+        // Arrange
+        AdoClient client = CreateClient(new StubHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            response.Headers.TryAddWithoutValidation(AdoClient.ServiceErrorHeader, "TF400813%3A%20The%20user%20is%20not%20authorized.");
+            return response;
+        }));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(AdoConnectionProblem.PatRejected, exception.ConnectionProblem);
+        Assert.Equal(AdoConnectionProblem.PatRejected, _monitor.GetStatus()?.Problem);
+    }
+
+    [Fact]
+    public async Task GetRunAsync_UntrustedCertificate_RecordsConnectionProblem()
+    {
+        // Arrange
+        AdoClient client = CreateClient(new StubHttpMessageHandler(_ =>
+            throw new HttpRequestException(HttpRequestError.SecureConnectionError, "The SSL connection could not be established")));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(AdoConnectionProblem.TlsFailed, exception.ConnectionProblem);
+        Assert.Equal(AdoConnectionProblem.TlsFailed, _monitor.GetStatus()?.Problem);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task GetRunAsync_OtherErrorAfterConnectionProblem_ClearsIt(HttpStatusCode statusCode)
+    {
+        // Arrange
+        _monitor.RecordFailure(AdoConnectionProblem.PatRejected, "rejected", null);
+        AdoClient client = CreateClient(StubHttpMessageHandler.Json("{}", statusCode));
+
+        // Act
+        await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Null(_monitor.GetStatus());
+    }
+
+    [Fact]
+    public async Task GetRunAsync_NetworkFailure_LeavesConnectionStateAlone()
+    {
+        // Arrange
+        AdoClient client = CreateClient(new StubHttpMessageHandler(_ => throw new HttpRequestException("connection refused")));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Null(exception.ConnectionProblem);
+        Assert.Null(_monitor.GetStatus());
+    }
+
+    [Fact]
+    public void GetServiceError_EncodedHeader_DecodesAndStripsControlCharacters()
+    {
+        // Arrange
+        using var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        response.Headers.TryAddWithoutValidation(AdoClient.ServiceErrorHeader, "TF400813%3A%20Not%20authorized.%0D%0A");
+
+        // Act
+        string? serviceError = AdoClient.GetServiceError(response);
+
+        // Assert
+        Assert.Equal("TF400813: Not authorized.", serviceError);
+    }
+
+    [Fact]
+    public void GetServiceError_NoHeader_ReturnsNull()
+    {
+        // Arrange
+        using var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+        // Act & Assert
+        Assert.Null(AdoClient.GetServiceError(response));
+    }
+
+    [Fact]
+    public void GetServiceError_LongText_IsCut()
+    {
+        // Arrange
+        using var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        response.Headers.TryAddWithoutValidation(AdoClient.ServiceErrorHeader, new string('x', 1000));
+
+        // Act
+        string? serviceError = AdoClient.GetServiceError(response);
+
+        // Assert
+        Assert.True(serviceError!.Length < 400);
+    }
+
+    [Fact]
     public async Task GetRunAsync_TooManyRequests_RecordsThrottle()
     {
         // Arrange
@@ -186,5 +297,6 @@ public sealed class AdoClientTests
     }
 
     private AdoClient CreateClient(StubHttpMessageHandler handler) =>
-        new(new HttpClient(handler), _tracker, new TlsDiagnostics(TimeProvider.System, NullLogger<TlsDiagnostics>.Instance), NullLogger<AdoClient>.Instance);
+        new(new HttpClient(handler), _tracker, new TlsDiagnostics(TimeProvider.System, NullLogger<TlsDiagnostics>.Instance), _monitor,
+            NullLogger<AdoClient>.Instance);
 }

@@ -7,4 +7,7 @@ public sealed class AdoRequestException(string message, HttpStatusCode? statusCo
     : Exception(message, innerException)
 {
     public HttpStatusCode? StatusCode { get; } = statusCode;
+
+    /// <summary>Set when the failure affects every call, not just this run; see <see cref="AdoConnectionMonitor" />.</summary>
+    public AdoConnectionProblem? ConnectionProblem { get; init; }
 }

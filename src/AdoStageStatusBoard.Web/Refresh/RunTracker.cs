@@ -25,7 +25,7 @@ public sealed class RunTracker(TimeProvider timeProvider)
         {
             if (!_runs.ContainsKey(reference.Key) && _runs.Count >= MaxRuns)
             {
-                views.Add(new TrackedRunView(reference, null, new RunError(CapacityMessage, null, now)));
+                views.Add(new TrackedRunView(reference, null, new RunError(CapacityMessage, null, now, false)));
                 continue;
             }
 
@@ -48,7 +48,15 @@ public sealed class RunTracker(TimeProvider timeProvider)
     /// Evicts idle entries and claims the entries that are due. Claimed entries are marked in flight; the caller must
     /// refresh each and clear the flag.
     /// </summary>
-    public IReadOnlyList<TrackedRun> TakeDue()
+    public IReadOnlyList<TrackedRun> TakeDue() => Take(int.MaxValue, dueOnly: true);
+
+    /// <summary>
+    /// Evicts idle entries and claims one entry that is not in flight, due or not, to test whether Azure DevOps can be
+    /// used again. Null when there is none.
+    /// </summary>
+    public TrackedRun? TakeNext() => Take(1, dueOnly: false).SingleOrDefault();
+
+    private List<TrackedRun> Take(int maxCount, bool dueOnly)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
         var due = new List<TrackedRun>();
@@ -63,7 +71,7 @@ public sealed class RunTracker(TimeProvider timeProvider)
                     continue;
                 }
 
-                if (run.InFlight || run.NextRefreshAt > now)
+                if (run.InFlight || (dueOnly && run.NextRefreshAt > now) || due.Count >= maxCount)
                 {
                     continue;
                 }
@@ -74,6 +82,19 @@ public sealed class RunTracker(TimeProvider timeProvider)
         }
 
         return due;
+    }
+
+    /// <summary>Makes every entry due now, e.g. once Azure DevOps can be used again.</summary>
+    public void MakeAllDue()
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        foreach (TrackedRun run in _runs.Values)
+        {
+            lock (run.Sync)
+            {
+                run.NextRefreshAt = now;
+            }
+        }
     }
 
     internal int Count => _runs.Count;

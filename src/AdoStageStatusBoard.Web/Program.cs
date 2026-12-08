@@ -5,6 +5,7 @@ using AdoStageStatusBoard.Web.Endpoints;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
 using AdoStageStatusBoard.Web.Tls;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 
 namespace AdoStageStatusBoard.Web;
@@ -12,6 +13,7 @@ namespace AdoStageStatusBoard.Web;
 public sealed class Program
 {
     private const string SecretsDirectory = "/run/secrets";
+    private const string PatSetting = $"{AzureDevOpsOptions.SectionName}:{nameof(AzureDevOpsOptions.Pat)}";
 
     private Program() { }
 
@@ -44,6 +46,11 @@ public sealed class Program
 
             WebApplication app = builder.Build();
             app.Services.GetRequiredService<TrustStoreInspector>().LogTrustConfiguration();
+            if (AdoServiceCollectionExtensions.DescribePatProblem(app.Configuration[PatSetting]) is { } patProblem)
+            {
+                app.Logger.LogWarning("The Azure DevOps personal access token ({Setting}) {Problem}; Azure DevOps will reject it.", PatSetting, patProblem);
+            }
+
 
             if (!app.Environment.IsDevelopment())
             {
@@ -55,7 +62,10 @@ public sealed class Program
             app.UseDefaultFiles();
             app.UseStaticFiles();
 
-            app.MapHealthChecks(BoardPaths.HealthLive);
+            // Live: the process answers. Ready: Azure DevOps accepts the token over a trusted TLS connection.
+            app.MapHealthChecks(BoardPaths.HealthLive, new HealthCheckOptions { Predicate = _ => false });
+            app.MapHealthChecks(BoardPaths.HealthReady,
+                new HealthCheckOptions { Predicate = check => check.Tags.Contains(AdoConnectionHealthCheck.ReadyTag) });
             app.MapBoardEndpoints();
 
             await app.RunAsync();
