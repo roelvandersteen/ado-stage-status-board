@@ -40,6 +40,9 @@ Region may be missing from the stage name, in which case it means `WE`:
 1. Look for a stage matching `{env}{region}` (separators ignored).
 2. Only when the selected region is `WE` and step 1 found nothing, fall back to a stage named `{env}`.
 
+A stage name may also start with a prefix, set off by a separator: `TCH-Prd-CN3` counts as `Prd-CN3` and
+`VOD-Prd` as the bare `Prd` stage (so WE). `TCHPrd-CN3`, without a separator after the prefix, does not match.
+
 ### Tiles
 
 - At least 1920 px wide screens; 6–8 tiles per row and about 6 rows fit without scrolling, which covers
