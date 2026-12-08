@@ -1,4 +1,5 @@
 using AdoStageStatusBoard.Web.Ado;
+using AdoStageStatusBoard.Web.Check;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Web.Endpoints;
@@ -17,17 +18,26 @@ public sealed class Program
 
     private Program() { }
 
-    public static async Task Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         // Only for failures while starting up; the host gets its own logger below.
         Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateLogger();
 
         try
         {
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+            (bool check, string? checkUrl, string[] hostArguments) = SetupCheck.ParseArguments(args);
+            WebApplicationBuilder builder = WebApplication.CreateBuilder(hostArguments);
 
             // Container secrets: a file /run/secrets/AzureDevOps__Pat becomes AzureDevOps:Pat.
             builder.Configuration.AddKeyPerFile(SecretsDirectory, optional: true, reloadOnChange: false);
+
+            if (check)
+            {
+                return await RunCheckAsync(builder, checkUrl);
+            }
+
+            // Fails at startup, with a pointer to the docs, instead of at the first refresh.
+            AdoServiceCollectionExtensions.ValidateConfiguration(builder.Configuration.GetSection(AzureDevOpsOptions.SectionName));
 
             // preserveStaticLogger: each host owns its logger, so several hosts in one process (tests) do not
             // fight over the static one.
@@ -69,6 +79,7 @@ public sealed class Program
             app.MapBoardEndpoints();
 
             await app.RunAsync();
+            return SetupCheck.SuccessExitCode;
         }
         catch (Exception exception) when (exception is not HostAbortedException)
         {
@@ -79,5 +90,16 @@ public sealed class Program
         {
             await Log.CloseAndFlushAsync();
         }
+    }
+
+    /// <summary>The same Azure DevOps services as the board, without logging or a web server: the report is the output.</summary>
+    private static async Task<int> RunCheckAsync(WebApplicationBuilder builder, string? url)
+    {
+        builder.Logging.ClearProviders();
+        builder.Services.AddAdoClient(builder.Configuration);
+        builder.Services.AddSingleton<SetupCheck>();
+
+        await using WebApplication app = builder.Build();
+        return await app.Services.GetRequiredService<SetupCheck>().RunAsync(url, Console.Out, CancellationToken.None);
     }
 }

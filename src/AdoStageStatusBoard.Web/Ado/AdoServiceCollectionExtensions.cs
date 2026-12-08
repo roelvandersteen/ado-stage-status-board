@@ -9,10 +9,7 @@ internal static class AdoServiceCollectionExtensions
     /// <summary>Registers the Azure DevOps client, authenticated with the configured personal access token.</summary>
     public static IServiceCollection AddAdoClient(this IServiceCollection services, IConfiguration configuration)
     {
-        IConfigurationSection section = configuration.GetSection(AzureDevOpsOptions.SectionName);
-        ValidateConfiguration(section);
-
-        services.Configure<AzureDevOpsOptions>(section);
+        services.Configure<AzureDevOpsOptions>(configuration.GetSection(AzureDevOpsOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AdoRateLimitTracker>();
         services.AddSingleton<AdoConnectionMonitor>();
