@@ -25,6 +25,70 @@ public sealed class StageMatcherTests
         Assert.Same(expected, stage);
     }
 
+    [Theory]
+    [InlineData("TCH-Prd-CN3", null)]
+    [InlineData("tch prd cn3", null)]
+    [InlineData("TCH Production China", "TCH_Prd_CN3")]
+    [InlineData("A-B-Prd-CN3", null)]
+    public void Find_StageNameWithPrefix_ReturnsStage(string name, string? identifier)
+    {
+        // Arrange
+        var timeline = new TimelineBuilder();
+        timeline.Stage("Build");
+        TimelineRecord expected = timeline.Stage(name, identifier);
+
+        // Act
+        TimelineRecord? stage = StageMatcher.Find(timeline.Records, DeploymentEnvironment.Prd, Region.CN3);
+
+        // Assert
+        Assert.Same(expected, stage);
+    }
+
+    [Fact]
+    public void Find_OnlyPrefixedBareEnvironmentStage_MatchesWestEurope()
+    {
+        // Arrange
+        var timeline = new TimelineBuilder();
+        TimelineRecord expected = timeline.Stage("VOD-Prd");
+
+        // Act
+        TimelineRecord? stage = StageMatcher.Find(timeline.Records, DeploymentEnvironment.Prd, Region.WE);
+
+        // Assert
+        Assert.Same(expected, stage);
+    }
+
+    [Fact]
+    public void Find_PrefixedStageOfOtherRegion_DoesNotMatchBareEnvironment()
+    {
+        // Arrange
+        var timeline = new TimelineBuilder();
+        timeline.Stage("TCH-Prd-CN3");
+
+        // Act
+        TimelineRecord? stage = StageMatcher.Find(timeline.Records, DeploymentEnvironment.Prd, Region.WE);
+
+        // Assert
+        Assert.Null(stage);
+    }
+
+    [Theory]
+    [InlineData("Prd-CN3", true)]
+    [InlineData("TCH-Prd-CN3", true)]
+    [InlineData("TCH__Prd_CN3", true)]
+    [InlineData("TCHPrd-CN3", false)]
+    [InlineData("TCH-Prd-CN3-Smoke", false)]
+    [InlineData("TCH-", false)]
+    [InlineData(null, false)]
+    public void MatchesName_Name_MatchesWholeNameOrNameAfterPrefix(string? name, bool expected)
+    {
+        // Act
+        bool matches = StageMatcher.MatchesName(name, "PRDCN3");
+
+        // Assert
+        Assert.Equal(expected, matches);
+    }
+
     [Fact]
     public void Find_OnlyBareEnvironmentStage_MatchesWestEurope()
     {
