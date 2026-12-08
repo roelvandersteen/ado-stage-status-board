@@ -61,7 +61,7 @@ internal static class BoardEndpoints
         ConnectionView? connectionView = connectionMonitor.GetStatus() is { } connection
             ? new ConnectionView(connection.Problem, connection.Message, connection.Since, connection.RetryAt)
             : null;
-        return TypedResults.Ok(new BoardResponse(now, throttleView, connectionView, runs));
+        return TypedResults.Ok(new BoardResponse(now, AppVersion.Current, throttleView, connectionView, runs));
     }
 
     internal static BoardRunView ToView(string input, TrackedRunView view)
