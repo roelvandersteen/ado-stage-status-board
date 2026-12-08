@@ -8,5 +8,8 @@ public sealed record AdoThrottleStatus(DateTimeOffset? PausedUntil, double Slowd
 {
     public static AdoThrottleStatus None { get; } = new(null, 1, null);
 
-    public bool IsThrottled(DateTimeOffset now) => PausedUntil > now || SlowdownFactor > 1;
+    public bool IsThrottled(DateTimeOffset now)
+    {
+        return PausedUntil > now || SlowdownFactor > 1;
+    }
 }

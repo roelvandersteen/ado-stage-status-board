@@ -8,6 +8,8 @@ internal sealed class AdoConnectionHealthCheck(AdoConnectionMonitor monitor) : I
     internal const string Name = "azure-devops";
     internal const string ReadyTag = "ready";
 
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
-        Task.FromResult(monitor.GetStatus() is { } status ? HealthCheckResult.Unhealthy(status.Message) : HealthCheckResult.Healthy());
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(monitor.GetStatus() is { } status ? HealthCheckResult.Unhealthy(status.Message) : HealthCheckResult.Healthy());
+    }
 }

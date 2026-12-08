@@ -7,27 +7,84 @@ namespace AdoStageStatusBoard.Tests.Web.Refresh;
 
 public sealed class RunTrackerTests
 {
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-03T10:00:00Z"));
-    private readonly RunTracker _tracker;
-
     public RunTrackerTests()
     {
         _tracker = new RunTracker(_time);
     }
 
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-03T10:00:00Z"));
+    private readonly RunTracker _tracker;
+
     [Fact]
-    public void Track_NewRun_IsDueImmediately()
+    public void MakeAllDue_RunScheduledLater_IsDueNow()
     {
         // Arrange
         _tracker.Track([Run]);
+        TrackedRun run = Assert.Single(_tracker.TakeDue());
+        run.InFlight = false;
+        run.NextRefreshAt = _time.GetUtcNow().AddMinutes(5);
 
         // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
+        _tracker.MakeAllDue();
 
         // Assert
-        TrackedRun run = Assert.Single(due);
-        Assert.True(run.InFlight);
-        Assert.Equal(Run, run.Reference);
+        Assert.Same(run, Assert.Single(_tracker.TakeDue()));
+    }
+
+    [Fact]
+    public void TakeDue_NextRefreshInFuture_IsNotDue()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        TrackedRun run = Assert.Single(_tracker.TakeDue());
+        run.InFlight = false;
+        run.NextRefreshAt = _time.GetUtcNow().AddSeconds(20);
+
+        // Act
+        var due = _tracker.TakeDue();
+
+        // Assert
+        Assert.Empty(due);
+    }
+
+    [Fact]
+    public void TakeDue_RunInFlight_IsNotTakenTwice()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        _tracker.TakeDue();
+
+        // Act
+        var due = _tracker.TakeDue();
+
+        // Assert
+        Assert.Empty(due);
+    }
+
+    [Fact]
+    public void TakeDue_RunNotRequestedForIdleTimeout_IsEvicted()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        _time.Advance(RunTracker.IdleTimeout);
+
+        // Act
+        var due = _tracker.TakeDue();
+
+        // Assert
+        Assert.Empty(due);
+        Assert.Equal(0, _tracker.Count);
+    }
+
+    [Fact]
+    public void TakeNext_OnlyRunInFlight_ReturnsNull()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        _tracker.TakeDue();
+
+        // Act & Assert
+        Assert.Null(_tracker.TakeNext());
     }
 
     [Fact]
@@ -48,48 +105,6 @@ public sealed class RunTrackerTests
     }
 
     [Fact]
-    public void TakeNext_OnlyRunInFlight_ReturnsNull()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        _tracker.TakeDue();
-
-        // Act & Assert
-        Assert.Null(_tracker.TakeNext());
-    }
-
-    [Fact]
-    public void MakeAllDue_RunScheduledLater_IsDueNow()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        TrackedRun run = Assert.Single(_tracker.TakeDue());
-        run.InFlight = false;
-        run.NextRefreshAt = _time.GetUtcNow().AddMinutes(5);
-
-        // Act
-        _tracker.MakeAllDue();
-
-        // Assert
-        Assert.Same(run, Assert.Single(_tracker.TakeDue()));
-    }
-
-    [Fact]
-    public void Track_SameRunFromTwoBoards_SharesOneEntry()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        _tracker.Track([Run, Pipeline]);
-
-        // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
-
-        // Assert
-        Assert.Equal(2, due.Count);
-        Assert.Equal(2, _tracker.Count);
-    }
-
-    [Fact]
     public void Track_AfterRefresh_ReturnsSnapshot()
     {
         // Arrange
@@ -105,48 +120,34 @@ public sealed class RunTrackerTests
     }
 
     [Fact]
-    public void TakeDue_RunInFlight_IsNotTakenTwice()
+    public void Track_AtCapacity_ReportsErrorForNewRunsOnly()
     {
         // Arrange
-        _tracker.Track([Run]);
-        _tracker.TakeDue();
+        var runs = Enumerable.Range(1, RunTracker.MaxRuns).Select(id => new RunReference(Collection, "Payments", id)).ToArray();
+        _tracker.Track(runs);
 
         // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
+        var views = _tracker.Track([runs[0], new RunReference(Collection, "Payments", 9999)]);
 
         // Assert
-        Assert.Empty(due);
+        Assert.Null(views[0].Error);
+        Assert.Equal(RunTracker.CapacityMessage, views[1].Error!.Message);
+        Assert.Equal(RunTracker.MaxRuns, _tracker.Count);
     }
 
     [Fact]
-    public void TakeDue_NextRefreshInFuture_IsNotDue()
+    public void Track_NewRun_IsDueImmediately()
     {
         // Arrange
         _tracker.Track([Run]);
-        TrackedRun run = Assert.Single(_tracker.TakeDue());
-        run.InFlight = false;
-        run.NextRefreshAt = _time.GetUtcNow().AddSeconds(20);
 
         // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
+        var due = _tracker.TakeDue();
 
         // Assert
-        Assert.Empty(due);
-    }
-
-    [Fact]
-    public void TakeDue_RunNotRequestedForIdleTimeout_IsEvicted()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        _time.Advance(RunTracker.IdleTimeout);
-
-        // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
-
-        // Assert
-        Assert.Empty(due);
-        Assert.Equal(0, _tracker.Count);
+        TrackedRun run = Assert.Single(due);
+        Assert.True(run.InFlight);
+        Assert.Equal(Run, run.Reference);
     }
 
     [Fact]
@@ -159,25 +160,24 @@ public sealed class RunTrackerTests
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Act
-        IReadOnlyList<TrackedRun> due = _tracker.TakeDue();
+        var due = _tracker.TakeDue();
 
         // Assert
         Assert.Single(due);
     }
 
     [Fact]
-    public void Track_AtCapacity_ReportsErrorForNewRunsOnly()
+    public void Track_SameRunFromTwoBoards_SharesOneEntry()
     {
         // Arrange
-        RunReference[] runs = Enumerable.Range(1, RunTracker.MaxRuns).Select(id => new RunReference(Collection, "Payments", id)).ToArray();
-        _tracker.Track(runs);
+        _tracker.Track([Run]);
+        _tracker.Track([Run, Pipeline]);
 
         // Act
-        IReadOnlyList<TrackedRunView> views = _tracker.Track([runs[0], new RunReference(Collection, "Payments", 9999)]);
+        var due = _tracker.TakeDue();
 
         // Assert
-        Assert.Null(views[0].Error);
-        Assert.Equal(RunTracker.CapacityMessage, views[1].Error!.Message);
-        Assert.Equal(RunTracker.MaxRuns, _tracker.Count);
+        Assert.Equal(2, due.Count);
+        Assert.Equal(2, _tracker.Count);
     }
 }

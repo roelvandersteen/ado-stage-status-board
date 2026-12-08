@@ -9,7 +9,7 @@ internal sealed class PatAuthenticationHandler(IOptions<AzureDevOpsOptions> opti
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($":{options.Value.Pat}"));
+        var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($":{options.Value.Pat}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
         return base.SendAsync(request, cancellationToken);
     }

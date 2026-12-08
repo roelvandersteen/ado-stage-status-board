@@ -1,58 +1,58 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stage Status Board</title>
-  <link rel="stylesheet" href="css/board.css">
-  <script type="module" src="js/board.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stage Status Board</title>
+    <link rel="stylesheet" href="css/board.css">
+    <script type="module" src="js/board.js"></script>
 </head>
 <body>
-  <header class="toolbar">
+<header class="toolbar">
     <h1 class="toolbar-title">Stage Status Board <span id="version" class="version"></span></h1>
 
     <label class="field">
-      <span class="field-label">Environment</span>
-      <select id="environment">
-        <option>Dev</option>
-        <option>Stg</option>
-        <option>Beta</option>
-        <option>Lt</option>
-        <option>Prd</option>
-      </select>
+        <span class="field-label">Environment</span>
+        <select id="environment">
+            <option>Dev</option>
+            <option>Stg</option>
+            <option>Beta</option>
+            <option>Lt</option>
+            <option>Prd</option>
+        </select>
     </label>
 
     <label class="field">
-      <span class="field-label">Region</span>
-      <select id="region">
-        <option>WE</option>
-        <option>CUS</option>
-        <option>CN3</option>
-      </select>
+        <span class="field-label">Region</span>
+        <select id="region">
+            <option>WE</option>
+            <option>CUS</option>
+            <option>CN3</option>
+        </select>
     </label>
 
     <button id="edit-urls" type="button" class="button" aria-expanded="false" aria-controls="url-editor">Edit runs</button>
 
     <div class="toolbar-status">
-      <span id="summary" class="summary"></span>
-      <span id="throttle" class="badge badge-warning" hidden></span>
-      <span id="updated" class="muted"></span>
+        <span id="summary" class="summary"></span>
+        <span id="throttle" class="badge badge-warning" hidden></span>
+        <span id="updated" class="muted"></span>
     </div>
-  </header>
+</header>
 
-  <section id="url-editor" class="url-editor" hidden>
+<section id="url-editor" class="url-editor" hidden>
     <label for="urls" class="field-label">Pipeline or run URLs, one per line, each optionally followed by a comment. Other lines are ignored.</label>
     <textarea id="urls" rows="8" spellcheck="false"
       placeholder="https://dev.azure.com/org/project/_build/results?buildId=1234 Hotfix for the login outage&#10;https://dev.azure.com/org/project/_build?definitionId=42"></textarea>
     <div class="url-editor-actions">
-      <button id="apply-urls" type="button" class="button button-primary">Show board</button>
-      <span class="muted">Pipeline URLs follow their latest run on <code>main</code>. Comments are cut to 200 characters.</span>
+        <button id="apply-urls" type="button" class="button button-primary">Show board</button>
+        <span class="muted">Pipeline URLs follow their latest run on <code>main</code>. Comments are cut to 200 characters.</span>
     </div>
-  </section>
+</section>
 
-  <div id="connection" class="message" role="alert" hidden></div>
-  <div id="message" class="message" hidden></div>
+<div id="connection" class="message" role="alert" hidden></div>
+<div id="message" class="message" hidden></div>
 
-  <main id="board" class="board" aria-live="polite"></main>
+<main id="board" class="board" aria-live="polite"></main>
 </body>
 </html>

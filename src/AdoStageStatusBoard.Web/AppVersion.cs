@@ -11,6 +11,8 @@ internal static class AppVersion
     public static string Current { get; } =
         WithoutMetadata(typeof(AppVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
 
-    internal static string WithoutMetadata(string? informationalVersion) =>
-        string.IsNullOrWhiteSpace(informationalVersion) ? Unknown : informationalVersion.Split('+', 2)[0];
+    internal static string WithoutMetadata(string? informationalVersion)
+    {
+        return string.IsNullOrWhiteSpace(informationalVersion) ? Unknown : informationalVersion.Split('+', 2)[0];
+    }
 }

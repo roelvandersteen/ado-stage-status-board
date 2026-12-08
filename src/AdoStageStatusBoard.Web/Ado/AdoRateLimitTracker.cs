@@ -4,65 +4,60 @@ using System.Net;
 namespace AdoStageStatusBoard.Web.Ado;
 
 /// <summary>
-/// Tracks the Azure DevOps rate-limit headers for the board's personal access token and turns them into an
-/// <see cref="AdoThrottleStatus" />. Azure DevOps meters usage per identity, and the board has exactly one.
-/// <list type="bullet">
-///   <item><c>Retry-After</c> (or a 429 without it) pauses all calls.</item>
-///   <item><c>X-RateLimit-Delay</c> means requests are already being delayed: the slowdown doubles, up to <see cref="MaxSlowdown" />.</item>
-///   <item><c>X-RateLimit-Remaining</c> below a quarter of <c>X-RateLimit-Limit</c> slows down by at least 2.</item>
-/// </list>
-/// Pressure is forgotten once Azure DevOps has reported none for a full five-minute rate-limit window.
+///     Tracks the Azure DevOps rate-limit headers for the board's personal access token and turns them into an
+///     <see cref="AdoThrottleStatus" />. Azure DevOps meters usage per identity, and the board has exactly one.
+///     <list type="bullet">
+///         <item><c>Retry-After</c> (or a 429 without it) pauses all calls.</item>
+///         <item><c>X-RateLimit-Delay</c> means requests are already being delayed: the slowdown doubles, up to <see cref="MaxSlowdown" />.</item>
+///         <item><c>X-RateLimit-Remaining</c> below a quarter of <c>X-RateLimit-Limit</c> slows down by at least 2.</item>
+///     </list>
+///     Pressure is forgotten once Azure DevOps has reported none for a full five-minute rate-limit window.
 /// </summary>
 public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
 {
-    internal const string RetryAfterHeader = "Retry-After";
     internal const string DelayHeader = "X-RateLimit-Delay";
     internal const string LimitHeader = "X-RateLimit-Limit";
     internal const string RemainingHeader = "X-RateLimit-Remaining";
     internal const string ResourceHeader = "X-RateLimit-Resource";
 
     internal const double MaxSlowdown = 8;
-    internal static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
-    internal static readonly TimeSpan DefaultPause = TimeSpan.FromMinutes(1);
 
     private const double LowRemainingFraction = 0.25;
+    internal static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan DefaultPause = TimeSpan.FromMinutes(1);
+    private readonly State _state = new();
 
     private readonly Lock _sync = new();
-    private readonly State _state = new();
 
     public AdoThrottleStatus GetStatus()
     {
-        State state = _state;
-
         lock (_sync)
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
-            DateTimeOffset? pausedUntil = state.PausedUntil > now ? state.PausedUntil : null;
-            bool underPressure = state.LastPressureAt is { } last && now - last < Window;
-            double slowdown = underPressure ? state.Slowdown : 1;
-            return pausedUntil is null && slowdown <= 1 ? AdoThrottleStatus.None : new AdoThrottleStatus(pausedUntil, slowdown, state.Resource);
+            var pausedUntil = _state.PausedUntil > now ? _state.PausedUntil : null;
+            var underPressure = _state.LastPressureAt is { } last && now - last < Window;
+            var slowdown = underPressure ? _state.Slowdown : 1;
+            return pausedUntil is null && slowdown <= 1 ? AdoThrottleStatus.None : new AdoThrottleStatus(pausedUntil, slowdown, _state.Resource);
         }
     }
 
     public void Record(HttpResponseMessage response)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
-        TimeSpan? retryAfter = GetRetryAfter(response, now);
-        bool delayed = response.Headers.Contains(DelayHeader);
-        bool lowRemaining = IsRemainingLow(response);
-        bool tooMany = response.StatusCode == HttpStatusCode.TooManyRequests;
+        var retryAfter = GetRetryAfter(response, now);
+        var delayed = response.Headers.Contains(DelayHeader);
+        var lowRemaining = IsRemainingLow(response);
+        var tooMany = response.StatusCode == HttpStatusCode.TooManyRequests;
 
         if (retryAfter is null && !delayed && !lowRemaining && !tooMany)
         {
             return;
         }
 
-        State state = _state;
-
         lock (_sync)
         {
-            bool stillUnderPressure = state.LastPressureAt is { } last && now - last < Window;
-            double slowdown = stillUnderPressure ? state.Slowdown : 1;
+            var stillUnderPressure = _state.LastPressureAt is { } last && now - last < Window;
+            var slowdown = stillUnderPressure ? _state.Slowdown : 1;
 
             if (delayed || tooMany)
             {
@@ -77,13 +72,18 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
             if (retryAfter is not null || tooMany)
             {
                 DateTimeOffset until = now + (retryAfter ?? DefaultPause);
-                state.PausedUntil = state.PausedUntil > until ? state.PausedUntil : until;
+                _state.PausedUntil = _state.PausedUntil > until ? _state.PausedUntil : until;
             }
 
-            state.Slowdown = slowdown;
-            state.LastPressureAt = now;
-            state.Resource = GetHeader(response, ResourceHeader) ?? state.Resource;
+            _state.Slowdown = slowdown;
+            _state.LastPressureAt = now;
+            _state.Resource = GetHeader(response, ResourceHeader) ?? _state.Resource;
         }
+    }
+
+    private static string? GetHeader(HttpResponseMessage response, string header)
+    {
+        return response.Headers.TryGetValues(header, out var values) ? values.FirstOrDefault() : null;
     }
 
     private static TimeSpan? GetRetryAfter(HttpResponseMessage response, DateTimeOffset now)
@@ -103,10 +103,8 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
 
     private static bool IsRemainingLow(HttpResponseMessage response)
     {
-        return TryGetNumber(response, RemainingHeader, out double remaining)
-               && TryGetNumber(response, LimitHeader, out double limit)
-               && limit > 0
-               && remaining < limit * LowRemainingFraction;
+        return TryGetNumber(response, RemainingHeader, out var remaining) && TryGetNumber(response, LimitHeader, out var limit) && limit > 0 &&
+               remaining < limit * LowRemainingFraction;
     }
 
     private static bool TryGetNumber(HttpResponseMessage response, string header, out double value)
@@ -115,17 +113,13 @@ public sealed class AdoRateLimitTracker(TimeProvider timeProvider)
         return GetHeader(response, header) is { } raw && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
-    private static string? GetHeader(HttpResponseMessage response, string header) =>
-        response.Headers.TryGetValues(header, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
-
     private sealed class State
     {
+        public DateTimeOffset? LastPressureAt { get; set; }
         public DateTimeOffset? PausedUntil { get; set; }
 
-        public double Slowdown { get; set; } = 1;
-
-        public DateTimeOffset? LastPressureAt { get; set; }
-
         public string? Resource { get; set; }
+
+        public double Slowdown { get; set; } = 1;
     }
 }

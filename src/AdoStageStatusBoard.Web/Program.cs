@@ -1,7 +1,7 @@
-using AdoStageStatusBoard.Web.Ado;
-using AdoStageStatusBoard.Web.Check;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AdoStageStatusBoard.Web.Ado;
+using AdoStageStatusBoard.Web.Check;
 using AdoStageStatusBoard.Web.Endpoints;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
@@ -25,11 +25,11 @@ public sealed class Program
 
         try
         {
-            (bool check, string? checkUrl, string[] hostArguments) = SetupCheck.ParseArguments(args);
+            var (check, checkUrl, hostArguments) = SetupCheck.ParseArguments(args);
             WebApplicationBuilder builder = WebApplication.CreateBuilder(hostArguments);
 
             // Container secrets: a file /run/secrets/AzureDevOps__Pat becomes AzureDevOps:Pat.
-            builder.Configuration.AddKeyPerFile(SecretsDirectory, optional: true, reloadOnChange: false);
+            builder.Configuration.AddKeyPerFile(SecretsDirectory, true, false);
 
             if (check)
             {
@@ -41,12 +41,9 @@ public sealed class Program
 
             // preserveStaticLogger: each host owns its logger, so several hosts in one process (tests) do not
             // fight over the static one.
-            builder.Services.AddSerilog(
-                (services, configuration) => configuration
-                    .ReadFrom.Configuration(builder.Configuration)
-                    .ReadFrom.Services(services)
-                    .Enrich.FromLogContext(),
-                preserveStaticLogger: true);
+            builder.Services.AddSerilog((services, configuration) =>
+                    configuration.ReadFrom.Configuration(builder.Configuration).ReadFrom.Services(services).Enrich.FromLogContext(),
+                true);
 
             builder.Services.AddHealthChecks();
             builder.Services.AddAdoClient(builder.Configuration);
@@ -59,9 +56,10 @@ public sealed class Program
             app.Services.GetRequiredService<TrustStoreInspector>().LogTrustConfiguration();
             if (AdoServiceCollectionExtensions.DescribePatProblem(app.Configuration[PatSetting]) is { } patProblem)
             {
-                app.Logger.LogWarning("The Azure DevOps personal access token ({Setting}) {Problem}; Azure DevOps will reject it.", PatSetting, patProblem);
+                app.Logger.LogWarning("The Azure DevOps personal access token ({Setting}) {Problem}; Azure DevOps will reject it.",
+                    PatSetting,
+                    patProblem);
             }
-
 
             if (!app.Environment.IsDevelopment())
             {
@@ -76,7 +74,7 @@ public sealed class Program
             // Live: the process answers. Ready: Azure DevOps accepts the token over a trusted TLS connection.
             app.MapHealthChecks(BoardPaths.HealthLive, new HealthCheckOptions { Predicate = _ => false });
             app.MapHealthChecks(BoardPaths.HealthReady,
-                new HealthCheckOptions { Predicate = check => check.Tags.Contains(AdoConnectionHealthCheck.ReadyTag) });
+                new HealthCheckOptions { Predicate = hcr => hcr.Tags.Contains(AdoConnectionHealthCheck.ReadyTag) });
             app.MapBoardEndpoints();
 
             await app.RunAsync();
@@ -85,7 +83,7 @@ public sealed class Program
         catch (Exception exception) when (exception is not HostAbortedException)
         {
             Log.Fatal(exception, "Host terminated unexpectedly");
-            throw;
+            throw new ApplicationException("Host terminated unexpectedly", exception);
         }
         finally
         {

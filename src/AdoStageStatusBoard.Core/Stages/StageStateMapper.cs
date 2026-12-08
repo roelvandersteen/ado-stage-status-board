@@ -12,8 +12,8 @@ public static class StageStateMapper
     }
 
     /// <summary>
-    /// Maps a stage record to a tile state. A stage that is not completed but has an approval in progress
-    /// anywhere below it (stage → checkpoint → approval) is waiting for approval.
+    ///     Maps a stage record to a tile state. A stage that is not completed but has an approval in progress
+    ///     anywhere below it (stage → checkpoint → approval) is waiting for approval.
     /// </summary>
     public static StageState Map(TimelineRecord stage, IReadOnlyCollection<TimelineRecord> records)
     {
@@ -30,20 +30,9 @@ public static class StageStateMapper
         return stage.State == TimelineRecordState.InProgress ? StageState.Running : StageState.NotStarted;
     }
 
-    /// <summary>A completed record without a result never ran to an outcome, which the board shows as skipped.</summary>
-    private static StageState MapResult(TimelineRecordResult? result) =>
-        result switch
-        {
-            TimelineRecordResult.Succeeded => StageState.Succeeded,
-            TimelineRecordResult.SucceededWithIssues => StageState.SucceededWithIssues,
-            TimelineRecordResult.Failed => StageState.Failed,
-            TimelineRecordResult.Canceled or TimelineRecordResult.Abandoned => StageState.Canceled,
-            _ => StageState.Skipped
-        };
-
     private static bool HasApprovalInProgress(TimelineRecord stage, IReadOnlyCollection<TimelineRecord> records)
     {
-        ILookup<Guid?, TimelineRecord> children = records.ToLookup(record => record.ParentId);
+        var children = records.ToLookup(record => record.ParentId);
         var pending = new Stack<Guid>([stage.Id]);
         var visited = new HashSet<Guid>();
 
@@ -56,7 +45,7 @@ public static class StageStateMapper
 
             foreach (TimelineRecord child in children[parentId])
             {
-                if (child.Type == TimelineRecordTypes.Approval && child.State == TimelineRecordState.InProgress)
+                if (child is { Type: TimelineRecordTypes.Approval, State: TimelineRecordState.InProgress })
                 {
                     return true;
                 }
@@ -66,5 +55,18 @@ public static class StageStateMapper
         }
 
         return false;
+    }
+
+    /// <summary>A completed record without a result never ran to an outcome, which the board shows as skipped.</summary>
+    private static StageState MapResult(TimelineRecordResult? result)
+    {
+        return result switch
+        {
+            TimelineRecordResult.Succeeded => StageState.Succeeded,
+            TimelineRecordResult.SucceededWithIssues => StageState.SucceededWithIssues,
+            TimelineRecordResult.Failed => StageState.Failed,
+            TimelineRecordResult.Canceled or TimelineRecordResult.Abandoned => StageState.Canceled,
+            _ => StageState.Skipped
+        };
     }
 }

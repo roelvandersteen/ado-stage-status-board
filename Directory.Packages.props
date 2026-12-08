@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Versioning -->
+    <PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
     <PackageVersion Include="MinVer" Version="7.0.0" />
     <!-- Logging -->
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />

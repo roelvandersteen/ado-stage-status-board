@@ -1,3 +1,4 @@
+using System.Net;
 using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Web.Ado;
 using AdoStageStatusBoard.Web.Refresh;
@@ -12,21 +13,13 @@ namespace AdoStageStatusBoard.Tests.Web.Refresh;
 
 public sealed class RefreshSchedulerTests
 {
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-03T10:00:00Z"));
-    private readonly IAdoClient _client = Substitute.For<IAdoClient>();
-    private readonly RunTracker _tracker;
-    private readonly AdoRateLimitTracker _rateLimits;
-    private readonly AdoConnectionMonitor _monitor;
-    private readonly RefreshScheduler _scheduler;
-
     public RefreshSchedulerTests()
     {
         _tracker = new RunTracker(_time);
         _rateLimits = new AdoRateLimitTracker(_time);
         _monitor = new AdoConnectionMonitor(_time, NullLogger<AdoConnectionMonitor>.Instance);
 
-        ServiceProvider services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(_time)
+        ServiceProvider services = new ServiceCollection().AddSingleton<TimeProvider>(_time)
             .AddSingleton(_rateLimits)
             .AddSingleton(_client)
             .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
@@ -34,59 +27,23 @@ public sealed class RefreshSchedulerTests
             .AddScoped<RunRefresher>()
             .BuildServiceProvider();
 
-        _scheduler = new RefreshScheduler(_tracker, _rateLimits, _monitor, services.GetRequiredService<IServiceScopeFactory>(), _time,
+        _scheduler = new RefreshScheduler(_tracker,
+            _rateLimits,
+            _monitor,
+            services.GetRequiredService<IServiceScopeFactory>(),
+            _time,
             NullLogger<RefreshScheduler>.Instance);
 
         _client.GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns(Info(1234, RunStatus.InProgress));
         _client.GetTimelineAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>()).Returns([]);
     }
 
-    [Fact]
-    public async Task RefreshDueAsync_TrackedRuns_RefreshesEach()
-    {
-        // Arrange
-        var other = new RunReference(Collection, "Payments", 5678);
-        _tracker.Track([Run, other]);
-        _tracker.Track([Run]);
-
-        // Act
-        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        await _client.Received(1).GetRunAsync(Run, Arg.Any<CancellationToken>());
-        await _client.Received(1).GetRunAsync(other, Arg.Any<CancellationToken>());
-        Assert.All(_tracker.Track([Run, other]), view => Assert.NotNull(view.Snapshot));
-    }
-
-    [Fact]
-    public async Task RefreshDueAsync_PausedByRetryAfter_RefreshesNothing()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        var response = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
-        response.Headers.TryAddWithoutValidation("Retry-After", "30");
-        _rateLimits.Record(response);
-
-        // Act
-        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task RefreshDueAsync_ConnectionProblemBeforeRetry_RefreshesNothing()
-    {
-        // Arrange
-        _tracker.Track([Run]);
-        _monitor.RecordFailure(AdoConnectionProblem.PatRejected, "rejected", null);
-
-        // Act
-        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
-    }
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-03T10:00:00Z"));
+    private readonly IAdoClient _client = Substitute.For<IAdoClient>();
+    private readonly RunTracker _tracker;
+    private readonly AdoRateLimitTracker _rateLimits;
+    private readonly AdoConnectionMonitor _monitor;
+    private readonly RefreshScheduler _scheduler;
 
     [Fact]
     public async Task RefreshDueAsync_ConnectionProblemAtRetry_RefreshesOneRunToTestEvenIfNotDue()
@@ -103,6 +60,20 @@ public sealed class RefreshSchedulerTests
 
         // Assert
         await _client.Received(1).GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RefreshDueAsync_ConnectionProblemBeforeRetry_RefreshesNothing()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        _monitor.RecordFailure(AdoConnectionProblem.PatRejected, "rejected", null);
+
+        // Act
+        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -126,6 +97,22 @@ public sealed class RefreshSchedulerTests
     }
 
     [Fact]
+    public async Task RefreshDueAsync_PausedByRetryAfter_RefreshesNothing()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.TryAddWithoutValidation("Retry-After", "30");
+        _rateLimits.Record(response);
+
+        // Act
+        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        await _client.DidNotReceive().GetRunAsync(Arg.Any<RunReference>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task RefreshDueAsync_RefreshedRun_IsNotDueAgainUntilInterval()
     {
         // Arrange
@@ -137,5 +124,22 @@ public sealed class RefreshSchedulerTests
 
         // Assert
         await _client.Received(1).GetRunAsync(Run, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RefreshDueAsync_TrackedRuns_RefreshesEach()
+    {
+        // Arrange
+        var other = new RunReference(Collection, "Payments", 5678);
+        _tracker.Track([Run, other]);
+        _tracker.Track([Run]);
+
+        // Act
+        await _scheduler.RefreshDueAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        await _client.Received(1).GetRunAsync(Run, Arg.Any<CancellationToken>());
+        await _client.Received(1).GetRunAsync(other, Arg.Any<CancellationToken>());
+        Assert.All(_tracker.Track([Run, other]), view => Assert.NotNull(view.Snapshot));
     }
 }

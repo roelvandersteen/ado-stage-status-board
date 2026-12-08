@@ -7,64 +7,16 @@ using System.Text;
 namespace AdoStageStatusBoard.Web.Tls;
 
 /// <summary>
-/// Explains failed TLS connections to Azure DevOps in the log: which certificate chain the server presented and why it
-/// was rejected. It only observes; the trust decision stays the platform's. The same failure is logged at most once per
-/// <see cref="RepeatInterval" />, because every tracked run hits it on every refresh.
+///     Explains failed TLS connections to Azure DevOps in the log: which certificate chain the server presented and why it
+///     was rejected. It only observes; the trust decision stays the platform's. The same failure is logged at most once per
+///     <see cref="RepeatInterval" />, because every tracked run hits it on every refresh.
 /// </summary>
 public sealed class TlsDiagnostics(TimeProvider timeProvider, ILogger<TlsDiagnostics> logger)
 {
-    internal static readonly TimeSpan RepeatInterval = TimeSpan.FromMinutes(15);
     private const string UnknownHost = "(unknown host)";
+    internal static readonly TimeSpan RepeatInterval = TimeSpan.FromMinutes(15);
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastLogged = new();
-
-    /// <summary>A <see cref="RemoteCertificateValidationCallback" /> that accepts exactly what the default validation accepts.</summary>
-    internal bool ValidateServerCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors policyErrors)
-    {
-        if (policyErrors != SslPolicyErrors.None)
-        {
-            string host = (sender as SslStream)?.TargetHostName is { Length: > 0 } targetHost ? targetHost : UnknownHost;
-            string chainDescription = DescribeChain(certificate, chain);
-            if (ShouldLog($"{host}|{policyErrors}|{chainDescription}"))
-            {
-                logger.LogWarning("The TLS certificate of {Host} was rejected ({PolicyErrors}).{ChainDescription}",
-                    host, policyErrors, chainDescription);
-            }
-        }
-
-        return policyErrors == SslPolicyErrors.None;
-    }
-
-    /// <summary>Logs a failed secure connection with its full exception.</summary>
-    internal void ReportFailure(HttpRequestException exception)
-    {
-        if (ShouldLog(exception.GetBaseException().Message))
-        {
-            logger.LogWarning(exception, "The secure connection to Azure DevOps failed. See docs/running.md if you are behind a TLS-inspecting proxy.");
-        }
-    }
-
-    internal static bool IsSecureConnectionFailure(HttpRequestException exception) =>
-        exception.HttpRequestError == HttpRequestError.SecureConnectionError || exception.InnerException is AuthenticationException;
-
-    /// <summary>True when this failure was not logged within <see cref="RepeatInterval" />.</summary>
-    internal bool ShouldLog(string signature)
-    {
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        bool shouldLog = false;
-        _lastLogged.AddOrUpdate(signature,
-            _ =>
-            {
-                shouldLog = true;
-                return now;
-            },
-            (_, last) =>
-            {
-                shouldLog = now - last >= RepeatInterval;
-                return shouldLog ? now : last;
-            });
-        return shouldLog;
-    }
 
     /// <summary>The chain as built from the server's certificates, from the server's own certificate up, with each element's status.</summary>
     internal static string DescribeChain(X509Certificate? certificate, X509Chain? chain)
@@ -101,6 +53,63 @@ public sealed class TlsDiagnostics(TimeProvider timeProvider, ILogger<TlsDiagnos
         return description.ToString();
     }
 
-    private static string DescribeStatus(X509ChainStatus status) =>
-        string.IsNullOrWhiteSpace(status.StatusInformation) ? $"{status.Status}" : $"{status.Status} ({status.StatusInformation.Trim()})";
+    internal static bool IsSecureConnectionFailure(HttpRequestException exception)
+    {
+        return exception.HttpRequestError == HttpRequestError.SecureConnectionError || exception.InnerException is AuthenticationException;
+    }
+
+    /// <summary>Logs a failed secure connection with its full exception.</summary>
+    internal void ReportFailure(HttpRequestException exception)
+    {
+        if (ShouldLog(exception.GetBaseException().Message))
+        {
+            logger.LogWarning(exception,
+                "The secure connection to Azure DevOps failed. See docs/running.md if you are behind a TLS-inspecting proxy.");
+        }
+    }
+
+    /// <summary>True when this failure was not logged within <see cref="RepeatInterval" />.</summary>
+    internal bool ShouldLog(string signature)
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        var shouldLog = false;
+        _lastLogged.AddOrUpdate(signature,
+            _ =>
+            {
+                shouldLog = true;
+                return now;
+            },
+            (_, last) =>
+            {
+                shouldLog = now - last >= RepeatInterval;
+                return shouldLog ? now : last;
+            });
+        return shouldLog;
+    }
+
+    /// <summary>A <see cref="RemoteCertificateValidationCallback" /> that accepts exactly what the default validation accepts.</summary>
+    internal bool ValidateServerCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors policyErrors)
+    {
+        if (policyErrors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+
+        var host = (sender as SslStream)?.TargetHostName is { Length: > 0 } targetHost ? targetHost : UnknownHost;
+        var chainDescription = DescribeChain(certificate, chain);
+        if (ShouldLog($"{host}|{policyErrors}|{chainDescription}"))
+        {
+            logger.LogWarning("The TLS certificate of {Host} was rejected ({PolicyErrors}).{ChainDescription}",
+                host,
+                policyErrors,
+                chainDescription);
+        }
+
+        return false;
+    }
+
+    private static string DescribeStatus(X509ChainStatus status)
+    {
+        return string.IsNullOrWhiteSpace(status.StatusInformation) ? $"{status.Status}" : $"{status.Status} ({status.StatusInformation.Trim()})";
+    }
 }

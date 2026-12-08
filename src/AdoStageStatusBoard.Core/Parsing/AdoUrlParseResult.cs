@@ -13,17 +13,22 @@ public sealed record AdoUrlParseResult
         Error = error;
     }
 
+    public string? Error { get; }
+
     public string Input { get; }
 
     public AdoReference? Reference { get; }
 
-    public string? Error { get; }
-
-    [MemberNotNullWhen(true, nameof(Reference))]
-    [MemberNotNullWhen(false, nameof(Error))]
+    [MemberNotNullWhen(true, nameof(Reference)), MemberNotNullWhen(false, nameof(Error))]
     public bool Success => Reference is not null;
 
-    internal static AdoUrlParseResult Parsed(string input, AdoReference reference) => new(input, reference, null);
+    internal static AdoUrlParseResult Failed(string input, string error)
+    {
+        return new AdoUrlParseResult(input, null, error);
+    }
 
-    internal static AdoUrlParseResult Failed(string input, string error) => new(input, null, error);
+    internal static AdoUrlParseResult Parsed(string input, AdoReference reference)
+    {
+        return new AdoUrlParseResult(input, reference, null);
+    }
 }

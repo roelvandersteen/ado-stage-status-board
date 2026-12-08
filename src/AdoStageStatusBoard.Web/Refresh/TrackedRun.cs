@@ -3,27 +3,26 @@ using AdoStageStatusBoard.Core.Models;
 namespace AdoStageStatusBoard.Web.Refresh;
 
 /// <summary>
-/// One run or pipeline on the board, with its refresh schedule. Mutable state is guarded by <see cref="Sync" />;
-/// snapshots themselves are immutable.
+///     One run or pipeline on the board, with its refresh schedule. Mutable state is guarded by <see cref="Sync" />;
+///     snapshots themselves are immutable.
 /// </summary>
 public sealed class TrackedRun(AdoReference reference, DateTimeOffset now)
 {
-    public object Sync { get; } = new();
+    public RunError? Error { get; set; }
 
-    public AdoReference Reference { get; } = reference;
+    public bool InFlight { get; set; }
 
     public DateTimeOffset LastRequestedAt { get; set; } = now;
 
     public DateTimeOffset NextRefreshAt { get; set; } = now;
 
-    public bool InFlight { get; set; }
-
-    public RunSnapshot? Snapshot { get; set; }
-
-    public RunError? Error { get; set; }
-
     /// <summary>For a pipeline: when to look for a newer run on <c>main</c> again.</summary>
     public DateTimeOffset NextResolveAt { get; set; } = now;
+
+    public AdoReference Reference { get; } = reference;
+
+    public RunSnapshot? Snapshot { get; set; }
+    public object Sync { get; } = new();
 
     public TrackedRunView ToView()
     {

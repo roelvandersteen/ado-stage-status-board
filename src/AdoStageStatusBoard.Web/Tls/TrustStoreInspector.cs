@@ -10,9 +10,9 @@ internal sealed record CertificateFileReport(string Path, IReadOnlyList<Certific
 internal sealed record CertificateReport(string Subject, string Thumbprint, DateTimeOffset NotAfter, IReadOnlyList<string> Problems);
 
 /// <summary>
-/// Logs at startup the extra certificates the container is told to trust through <c>SSL_CERT_DIR</c> and
-/// <c>SSL_CERT_FILE</c>, and warns about files that cannot work. It only reports: .NET reads these variables itself.
-/// The image's own system folder is not listed.
+///     Logs at startup the extra certificates the container is told to trust through <c>SSL_CERT_DIR</c> and
+///     <c>SSL_CERT_FILE</c>, and warns about files that cannot work. It only reports: .NET reads these variables itself.
+///     The image's own system folder is not listed.
 /// </summary>
 public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<TrustStoreInspector> logger)
 {
@@ -23,20 +23,22 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
 
     public void LogTrustConfiguration()
     {
-        string? certDir = Environment.GetEnvironmentVariable(CertDirVariable);
-        string? certFile = Environment.GetEnvironmentVariable(CertFileVariable);
+        var certDir = Environment.GetEnvironmentVariable(CertDirVariable);
+        var certFile = Environment.GetEnvironmentVariable(CertFileVariable);
 
         if (string.IsNullOrWhiteSpace(certDir) && string.IsNullOrWhiteSpace(certFile))
         {
             logger.LogDebug("Neither {CertDirVariable} nor {CertFileVariable} is set: only the system trust store is used.",
-                CertDirVariable, CertFileVariable);
+                CertDirVariable,
+                CertFileVariable);
             return;
         }
 
         if (!OperatingSystem.IsLinux())
         {
             logger.LogWarning("{CertDirVariable} and {CertFileVariable} are only used on Linux and are ignored here.",
-                CertDirVariable, CertFileVariable);
+                CertDirVariable,
+                CertFileVariable);
             return;
         }
 
@@ -46,11 +48,41 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
         }
     }
 
+    internal static CertificateReport Describe(X509Certificate2 certificate, DateTimeOffset now)
+    {
+        var notBefore = new DateTimeOffset(certificate.NotBefore);
+        var notAfter = new DateTimeOffset(certificate.NotAfter);
+        List<string> problems = [];
+
+        if (notAfter < now)
+        {
+            problems.Add($"expired on {notAfter.UtcDateTime:yyyy-MM-dd}");
+        }
+
+        if (notBefore > now)
+        {
+            problems.Add($"is not valid before {notBefore.UtcDateTime:yyyy-MM-dd}");
+        }
+
+        if (!certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(constraints => constraints.CertificateAuthority))
+        {
+            problems.Add("is not a CA certificate; the proxy's root CA is expected here");
+        }
+
+        if (!certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData))
+        {
+            problems.Add($"is not a root certificate: it is issued by {certificate.Issuer}, which must be trusted as well");
+        }
+
+        return new CertificateReport(certificate.Subject, certificate.Thumbprint, notAfter, problems);
+    }
+
     internal IReadOnlyList<CertificateFileReport> Inspect(string? certDir, string? certFile)
     {
         var reports = new List<CertificateFileReport>();
 
-        foreach (string directory in (certDir ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var directory in (certDir ?? string.Empty).Split(Path.PathSeparator,
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (directory.TrimEnd('/') != SystemCertDirectory)
             {
@@ -72,7 +104,7 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
         var certificates = new X509Certificate2Collection();
         try
         {
-            string text = File.ReadAllText(path);
+            var text = File.ReadAllText(path);
             if (string.IsNullOrWhiteSpace(text))
             {
                 return new CertificateFileReport(path, [], "is empty");
@@ -107,35 +139,6 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
         return new CertificateFileReport(path, reports, null);
     }
 
-    internal static CertificateReport Describe(X509Certificate2 certificate, DateTimeOffset now)
-    {
-        var notBefore = new DateTimeOffset(certificate.NotBefore);
-        var notAfter = new DateTimeOffset(certificate.NotAfter);
-        List<string> problems = [];
-
-        if (notAfter < now)
-        {
-            problems.Add($"expired on {notAfter.UtcDateTime:yyyy-MM-dd}");
-        }
-
-        if (notBefore > now)
-        {
-            problems.Add($"is not valid before {notBefore.UtcDateTime:yyyy-MM-dd}");
-        }
-
-        if (!certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(constraints => constraints.CertificateAuthority))
-        {
-            problems.Add("is not a CA certificate; the proxy's root CA is expected here");
-        }
-
-        if (!certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData))
-        {
-            problems.Add($"is not a root certificate: it is issued by {certificate.Issuer}, which must be trusted as well");
-        }
-
-        return new CertificateReport(certificate.Subject, certificate.Thumbprint, notAfter, problems);
-    }
-
     private IEnumerable<CertificateFileReport> InspectDirectory(string directory)
     {
         if (!Directory.Exists(directory))
@@ -158,10 +161,6 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
             : files.Order(StringComparer.Ordinal).Select(InspectFile).ToList();
     }
 
-    private static bool PathsEqual(string first, string second) =>
-        string.Equals(Path.GetFullPath(first), Path.GetFullPath(second),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
     private void Log(CertificateFileReport report)
     {
         if (report.Problem is not null)
@@ -173,12 +172,22 @@ public sealed class TrustStoreInspector(TimeProvider timeProvider, ILogger<Trust
         foreach (CertificateReport certificate in report.Certificates)
         {
             logger.LogInformation("Extra trusted certificate {Subject} from {Path}, valid until {NotAfter:yyyy-MM-dd}, thumbprint {Thumbprint}.",
-                certificate.Subject, report.Path, certificate.NotAfter.UtcDateTime, certificate.Thumbprint);
+                certificate.Subject,
+                report.Path,
+                certificate.NotAfter.UtcDateTime,
+                certificate.Thumbprint);
 
-            foreach (string problem in certificate.Problems)
+            foreach (var problem in certificate.Problems)
             {
                 logger.LogWarning("Extra trusted certificate {Subject} from {Path} {Problem}.", certificate.Subject, report.Path, problem);
             }
         }
+    }
+
+    private static bool PathsEqual(string first, string second)
+    {
+        return string.Equals(Path.GetFullPath(first),
+            Path.GetFullPath(second),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 }

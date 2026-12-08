@@ -4,11 +4,11 @@ using AdoStageStatusBoard.Web.Ado;
 namespace AdoStageStatusBoard.Web.Refresh;
 
 /// <summary>
-/// Ticks every second and refreshes the tracked runs that are due. Browsers never trigger Azure DevOps calls; only this
-/// scheduler does. At most <see cref="MaxConcurrent" /> calls are in flight, and nothing is refreshed while Azure DevOps
-/// has paused the board (<c>Retry-After</c>). While Azure DevOps cannot be used at all (see
-/// <see cref="AdoConnectionMonitor" />), one run at a time tests the connection after each backoff; once it works
-/// again, every run is refreshed straight away.
+///     Ticks every second and refreshes the tracked runs that are due. Browsers never trigger Azure DevOps calls; only this
+///     scheduler does. At most <see cref="MaxConcurrent" /> calls are in flight, and nothing is refreshed while Azure DevOps
+///     has paused the board (<c>Retry-After</c>). While Azure DevOps cannot be used at all (see
+///     <see cref="AdoConnectionMonitor" />), one run at a time tests the connection after each backoff; once it works
+///     again, every run is refreshed straight away.
 /// </summary>
 public sealed class RefreshScheduler(
     RunTracker runTracker,
@@ -20,12 +20,33 @@ public sealed class RefreshScheduler(
 {
     internal const int MaxConcurrent = 4;
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+    private readonly Lock _connectionSync = new();
 
     private readonly SemaphoreSlim _gate = new(MaxConcurrent);
     private readonly ConcurrentDictionary<Task, byte> _pending = new();
-    private readonly Lock _connectionSync = new();
     private Task _probe = Task.CompletedTask;
     private bool _wasDisconnected;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Tick, timeProvider);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                Task batch = RefreshDueAsync(stoppingToken);
+                _pending.TryAdd(batch, 0);
+                _ = batch.ContinueWith(completed => _pending.TryRemove(completed, out _), TaskScheduler.Default);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Shutting down.
+        }
+
+        await Task.WhenAll(_pending.Keys).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
 
     /// <summary>Starts refreshing every due run and returns a task that completes when those refreshes are done.</summary>
     internal Task RefreshDueAsync(CancellationToken cancellationToken)
@@ -58,29 +79,8 @@ public sealed class RefreshScheduler(
             }
         }
 
-        IReadOnlyList<TrackedRun> due = runTracker.TakeDue();
+        var due = runTracker.TakeDue();
         return Task.WhenAll(due.Select(run => RefreshOneAsync(run, cancellationToken)));
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(Tick, timeProvider);
-
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                Task batch = RefreshDueAsync(stoppingToken);
-                _pending.TryAdd(batch, 0);
-                _ = batch.ContinueWith(completed => _pending.TryRemove(completed, out _), TaskScheduler.Default);
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Shutting down.
-        }
-
-        await Task.WhenAll(_pending.Keys).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private async Task RefreshOneAsync(TrackedRun run, CancellationToken cancellationToken)

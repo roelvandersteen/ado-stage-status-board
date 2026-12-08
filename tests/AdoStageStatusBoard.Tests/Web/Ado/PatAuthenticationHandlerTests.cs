@@ -12,6 +12,7 @@ public sealed class PatAuthenticationHandlerTests
         // Arrange
         StubHttpMessageHandler inner = StubHttpMessageHandler.Json("{}");
         var handler = new PatAuthenticationHandler(Options.Create(new AzureDevOpsOptions { Pat = "secret-pat" })) { InnerHandler = inner };
+        // ReSharper disable once ShortLivedHttpClient -- Stub handler never opens a socket.
         using var client = new HttpClient(handler);
 
         // Act

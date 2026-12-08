@@ -5,14 +5,10 @@ namespace AdoStageStatusBoard.Tests.Core;
 
 public sealed class StageStateMapperTests
 {
-    [Theory]
-    [InlineData(TimelineRecordResult.Succeeded, StageState.Succeeded)]
-    [InlineData(TimelineRecordResult.SucceededWithIssues, StageState.SucceededWithIssues)]
-    [InlineData(TimelineRecordResult.Failed, StageState.Failed)]
-    [InlineData(TimelineRecordResult.Canceled, StageState.Canceled)]
-    [InlineData(TimelineRecordResult.Abandoned, StageState.Canceled)]
-    [InlineData(TimelineRecordResult.Skipped, StageState.Skipped)]
-    [InlineData(null, StageState.Skipped)]
+    [Theory, InlineData(TimelineRecordResult.Succeeded, StageState.Succeeded),
+     InlineData(TimelineRecordResult.SucceededWithIssues, StageState.SucceededWithIssues), InlineData(TimelineRecordResult.Failed, StageState.Failed),
+     InlineData(TimelineRecordResult.Canceled, StageState.Canceled), InlineData(TimelineRecordResult.Abandoned, StageState.Canceled),
+     InlineData(TimelineRecordResult.Skipped, StageState.Skipped), InlineData(null, StageState.Skipped)]
     public void Evaluate_CompletedStage_MapsResult(TimelineRecordResult? result, StageState expected)
     {
         // Arrange
@@ -26,9 +22,7 @@ public sealed class StageStateMapperTests
         Assert.Equal(expected, evaluation.State);
     }
 
-    [Theory]
-    [InlineData(TimelineRecordState.Pending, StageState.NotStarted)]
-    [InlineData(TimelineRecordState.InProgress, StageState.Running)]
+    [Theory, InlineData(TimelineRecordState.Pending, StageState.NotStarted), InlineData(TimelineRecordState.InProgress, StageState.Running)]
     public void Evaluate_UnfinishedStageWithoutApproval_MapsState(TimelineRecordState state, StageState expected)
     {
         // Arrange
@@ -42,9 +36,7 @@ public sealed class StageStateMapperTests
         Assert.Equal(expected, evaluation.State);
     }
 
-    [Theory]
-    [InlineData(TimelineRecordState.Pending)]
-    [InlineData(TimelineRecordState.InProgress)]
+    [Theory, InlineData(TimelineRecordState.Pending), InlineData(TimelineRecordState.InProgress)]
     public void Evaluate_ApprovalInProgress_ReturnsWaitingForApproval(TimelineRecordState stageState)
     {
         // Arrange

@@ -9,68 +9,64 @@ namespace AdoStageStatusBoard.Tests.Web.Tls;
 
 public sealed class TlsDiagnosticsTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
-
-    private readonly FakeTimeProvider _timeProvider = new(Now);
-    private readonly TlsDiagnostics _diagnostics;
-
     public TlsDiagnosticsTests()
     {
         _diagnostics = new TlsDiagnostics(_timeProvider, NullLogger<TlsDiagnostics>.Instance);
     }
 
-    [Theory]
-    [InlineData(SslPolicyErrors.None, true)]
-    [InlineData(SslPolicyErrors.RemoteCertificateChainErrors, false)]
-    [InlineData(SslPolicyErrors.RemoteCertificateNameMismatch, false)]
-    [InlineData(SslPolicyErrors.RemoteCertificateNotAvailable, false)]
+    private static readonly DateTimeOffset Now = new(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+
+    private readonly FakeTimeProvider _timeProvider = new(Now);
+    private readonly TlsDiagnostics _diagnostics;
+
+    [Theory, InlineData(SslPolicyErrors.None, true), InlineData(SslPolicyErrors.RemoteCertificateChainErrors, false),
+     InlineData(SslPolicyErrors.RemoteCertificateNameMismatch, false), InlineData(SslPolicyErrors.RemoteCertificateNotAvailable, false)]
     public void ValidateServerCertificate_PolicyErrors_KeepsTheDefaultDecision(SslPolicyErrors errors, bool expected)
     {
         // Act
-        bool accepted = _diagnostics.ValidateServerCertificate(new object(), null, null, errors);
+        var accepted = _diagnostics.ValidateServerCertificate(new object(), null, null, errors);
 
         // Assert
         Assert.Equal(expected, accepted);
     }
 
-    [Fact]
-    public void ShouldLog_SameSignatureWithinInterval_LogsOnce()
+    [Theory, InlineData(HttpRequestError.SecureConnectionError, false, true), InlineData(HttpRequestError.Unknown, true, true),
+     InlineData(HttpRequestError.NameResolutionError, false, false), InlineData(HttpRequestError.ConnectionError, false, false)]
+    public void IsSecureConnectionFailure_Exception_ClassifiesByErrorAndInnerException(HttpRequestError error, bool authenticationInner,
+        bool expected)
     {
+        // Arrange
+        Exception? inner = authenticationInner ? new AuthenticationException("The remote certificate is invalid") : null;
+        var exception = new HttpRequestException(error, "failed", inner);
+
         // Act
-        bool first = _diagnostics.ShouldLog("untrusted");
-        _timeProvider.Advance(TlsDiagnostics.RepeatInterval - TimeSpan.FromSeconds(1));
-        bool second = _diagnostics.ShouldLog("untrusted");
+        var isSecureConnectionFailure = TlsDiagnostics.IsSecureConnectionFailure(exception);
 
         // Assert
-        Assert.True(first);
-        Assert.False(second);
+        Assert.Equal(expected, isSecureConnectionFailure);
     }
 
     [Fact]
-    public void ShouldLog_SameSignatureAfterInterval_LogsAgain()
+    public void DescribeChain_NoCertificate_SaysSo()
     {
-        // Arrange
-        _diagnostics.ShouldLog("untrusted");
-        _timeProvider.Advance(TlsDiagnostics.RepeatInterval);
-
         // Act
-        bool again = _diagnostics.ShouldLog("untrusted");
+        var description = TlsDiagnostics.DescribeChain(null, null);
 
         // Assert
-        Assert.True(again);
+        Assert.Contains("no certificate", description);
     }
 
     [Fact]
-    public void ShouldLog_DifferentSignature_Logs()
+    public void DescribeChain_NoChain_DescribesServerCertificate()
     {
         // Arrange
-        _diagnostics.ShouldLog("untrusted");
+        using X509Certificate2 leaf = TestCertificates.CreateSelfSignedLeaf("CN=dev.azure.com", Now.AddYears(-1), Now.AddYears(1));
 
         // Act
-        bool other = _diagnostics.ShouldLog("revocation unknown");
+        var description = TlsDiagnostics.DescribeChain(leaf, null);
 
         // Assert
-        Assert.True(other);
+        Assert.Contains("CN=dev.azure.com, issued by CN=dev.azure.com", description);
     }
 
     [Fact]
@@ -84,7 +80,7 @@ public sealed class TlsDiagnosticsTests
         chain.Build(root);
 
         // Act
-        string description = TlsDiagnostics.DescribeChain(root, chain);
+        var description = TlsDiagnostics.DescribeChain(root, chain);
 
         // Assert
         Assert.Contains("[0] CN=Proxy Root, issued by CN=Proxy Root", description);
@@ -93,43 +89,42 @@ public sealed class TlsDiagnosticsTests
     }
 
     [Fact]
-    public void DescribeChain_NoChain_DescribesServerCertificate()
+    public void ShouldLog_DifferentSignature_Logs()
     {
         // Arrange
-        using X509Certificate2 leaf = TestCertificates.CreateSelfSignedLeaf("CN=dev.azure.com", Now.AddYears(-1), Now.AddYears(1));
+        _diagnostics.ShouldLog("untrusted");
 
         // Act
-        string description = TlsDiagnostics.DescribeChain(leaf, null);
+        var other = _diagnostics.ShouldLog("revocation unknown");
 
         // Assert
-        Assert.Contains("CN=dev.azure.com, issued by CN=dev.azure.com", description);
+        Assert.True(other);
     }
 
     [Fact]
-    public void DescribeChain_NoCertificate_SaysSo()
-    {
-        // Act
-        string description = TlsDiagnostics.DescribeChain(null, null);
-
-        // Assert
-        Assert.Contains("no certificate", description);
-    }
-
-    [Theory]
-    [InlineData(HttpRequestError.SecureConnectionError, false, true)]
-    [InlineData(HttpRequestError.Unknown, true, true)]
-    [InlineData(HttpRequestError.NameResolutionError, false, false)]
-    [InlineData(HttpRequestError.ConnectionError, false, false)]
-    public void IsSecureConnectionFailure_Exception_ClassifiesByErrorAndInnerException(HttpRequestError error, bool authenticationInner, bool expected)
+    public void ShouldLog_SameSignatureAfterInterval_LogsAgain()
     {
         // Arrange
-        Exception? inner = authenticationInner ? new AuthenticationException("The remote certificate is invalid") : null;
-        var exception = new HttpRequestException(error, "failed", inner);
+        _diagnostics.ShouldLog("untrusted");
+        _timeProvider.Advance(TlsDiagnostics.RepeatInterval);
 
         // Act
-        bool isSecureConnectionFailure = TlsDiagnostics.IsSecureConnectionFailure(exception);
+        var again = _diagnostics.ShouldLog("untrusted");
 
         // Assert
-        Assert.Equal(expected, isSecureConnectionFailure);
+        Assert.True(again);
+    }
+
+    [Fact]
+    public void ShouldLog_SameSignatureWithinInterval_LogsOnce()
+    {
+        // Act
+        var first = _diagnostics.ShouldLog("untrusted");
+        _timeProvider.Advance(TlsDiagnostics.RepeatInterval - TimeSpan.FromSeconds(1));
+        var second = _diagnostics.ShouldLog("untrusted");
+
+        // Assert
+        Assert.True(first);
+        Assert.False(second);
     }
 }

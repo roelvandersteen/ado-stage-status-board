@@ -21,61 +21,38 @@ internal static class BoardEndpoints
         return endpoints;
     }
 
-    private static Results<Ok<BoardResponse>, BadRequest<string>> GetBoard(BoardRequest request, RunTracker runTracker, AdoRateLimitTracker rateLimitTracker,
-        AdoConnectionMonitor connectionMonitor, TimeProvider timeProvider)
+    /// <summary>Evaluates every environment/region combination, keyed <c>{Environment}-{Region}</c>.</summary>
+    internal static Dictionary<string, StageView> EvaluateAll(IReadOnlyList<TimelineRecord> records)
     {
-        IReadOnlyList<string> urls = request.Urls ?? [];
-        if (urls.Count > MaxUrls || urls.Any(url => url is null || url.Length > MaxUrlLength))
-        {
-            return TypedResults.BadRequest($"At most {MaxUrls} URLs of at most {MaxUrlLength} characters.");
-        }
+        TimelineRecord[] all = [.. records];
+        var stages = new Dictionary<string, StageView>();
 
-        DateTimeOffset now = timeProvider.GetUtcNow();
-
-        List<AdoUrlParseResult> parsed = urls.Where(url => !string.IsNullOrWhiteSpace(url)).Select(AdoUrlParser.Parse).ToList();
-        var seen = new HashSet<string>();
-        var unique = new List<AdoReference>();
-        foreach (AdoUrlParseResult result in parsed.Where(result => result.Success))
+        foreach (DeploymentEnvironment environment in Enum.GetValues<DeploymentEnvironment>())
         {
-            if (seen.Add(result.Reference!.Key))
+            foreach (Region region in Enum.GetValues<Region>())
             {
-                unique.Add(result.Reference);
+                StageEvaluation evaluation = StageStateMapper.Evaluate(all, environment, region);
+                stages[$"{environment}-{region}"] = new StageView(evaluation.State,
+                    evaluation.Stage?.Name,
+                    evaluation.Stage?.StartTime,
+                    evaluation.Stage?.FinishTime);
             }
         }
 
-        Dictionary<string, TrackedRunView> views = runTracker.Track(unique).ToDictionary(view => view.Reference.Key);
-
-        var emitted = new HashSet<string>();
-        var runs = parsed.Select(result =>
-        {
-            if (!result.Success)
-            {
-                return Rejected(result.Input, result.Error);
-            }
-
-            return emitted.Add(result.Reference.Key) ? ToView(result.Input, views[result.Reference.Key]) : Rejected(result.Input, DuplicateMessage);
-        }).ToList();
-
-        AdoThrottleStatus throttle = rateLimitTracker.GetStatus();
-        ThrottleView? throttleView = throttle.IsThrottled(now) ? new ThrottleView(throttle.PausedUntil, throttle.SlowdownFactor, throttle.Resource) : null;
-        ConnectionView? connectionView = connectionMonitor.GetStatus() is { } connection
-            ? new ConnectionView(connection.Problem, connection.Message, connection.Since, connection.RetryAt)
-            : null;
-        return TypedResults.Ok(new BoardResponse(now, AppVersion.Current, throttleView, connectionView, runs));
+        return stages;
     }
 
     internal static BoardRunView ToView(string input, TrackedRunView view)
     {
         RunSnapshot? snapshot = view.Snapshot;
-        string fallbackUrl = view.Reference switch
+        var fallbackUrl = view.Reference switch
         {
             RunReference run => run.WebUri.AbsoluteUri,
             PipelineReference pipeline => pipeline.WebUri.AbsoluteUri,
             _ => view.Reference.ProjectUri.AbsoluteUri
         };
 
-        return new BoardRunView(
-            input,
+        return new BoardRunView(input,
             snapshot is not null || view.Error is not null,
             snapshot?.Run.WebUri.AbsoluteUri ?? fallbackUrl,
             snapshot?.Info.DefinitionName,
@@ -88,24 +65,48 @@ internal static class BoardEndpoints
             snapshot is null ? null : EvaluateAll(snapshot.Records));
     }
 
-    /// <summary>Evaluates every environment/region combination, keyed <c>{Environment}-{Region}</c>.</summary>
-    internal static Dictionary<string, StageView> EvaluateAll(IReadOnlyList<TimelineRecord> records)
+    private static Results<Ok<BoardResponse>, BadRequest<string>> GetBoard(BoardRequest request, RunTracker runTracker,
+        AdoRateLimitTracker rateLimitTracker, AdoConnectionMonitor connectionMonitor, TimeProvider timeProvider)
     {
-        TimelineRecord[] all = [.. records];
-        var stages = new Dictionary<string, StageView>();
-
-        foreach (DeploymentEnvironment environment in Enum.GetValues<DeploymentEnvironment>())
+        var urls = request.Urls ?? [];
+        if (urls.Count > MaxUrls || urls.Any(url => url.Length > MaxUrlLength))
         {
-            foreach (Region region in Enum.GetValues<Region>())
-            {
-                StageEvaluation evaluation = StageStateMapper.Evaluate(all, environment, region);
-                stages[$"{environment}-{region}"] = new StageView(evaluation.State, evaluation.Stage?.Name, evaluation.Stage?.StartTime,
-                    evaluation.Stage?.FinishTime);
-            }
+            return TypedResults.BadRequest($"At most {MaxUrls} URLs of at most {MaxUrlLength} characters.");
         }
 
-        return stages;
+        DateTimeOffset now = timeProvider.GetUtcNow();
+
+        var parsed = urls.Where(url => !string.IsNullOrWhiteSpace(url)).Select(AdoUrlParser.Parse).ToList();
+        var seen = new HashSet<string>();
+        var unique = (from result in parsed.Where(result => result.Success) where seen.Add(result.Reference!.Key) select result.Reference).ToList();
+
+        var views = runTracker.Track(unique).ToDictionary(view => view.Reference.Key);
+
+        var emitted = new HashSet<string>();
+        var runs = parsed.Select(result =>
+            {
+                if (!result.Success)
+                {
+                    return Rejected(result.Input, result.Error);
+                }
+
+                return emitted.Add(result.Reference.Key)
+                    ? ToView(result.Input, views[result.Reference.Key])
+                    : Rejected(result.Input, DuplicateMessage);
+            })
+            .ToList();
+
+        AdoThrottleStatus throttle = rateLimitTracker.GetStatus();
+        ThrottleView? throttleView =
+            throttle.IsThrottled(now) ? new ThrottleView(throttle.PausedUntil, throttle.SlowdownFactor, throttle.Resource) : null;
+        ConnectionView? connectionView = connectionMonitor.GetStatus() is { } connection
+            ? new ConnectionView(connection.Problem, connection.Message, connection.Since, connection.RetryAt)
+            : null;
+        return TypedResults.Ok(new BoardResponse(now, AppVersion.Current, throttleView, connectionView, runs));
     }
 
-    private static BoardRunView Rejected(string input, string error) => new(input, true, null, null, null, null, null, null, error, false, null);
+    private static BoardRunView Rejected(string input, string error)
+    {
+        return new BoardRunView(input, true, null, null, null, null, null, null, error, false, null);
+    }
 }

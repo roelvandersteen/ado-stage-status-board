@@ -6,8 +6,8 @@ internal sealed class AzureDevOpsOptions
     public const string SectionName = "AzureDevOps";
 
     /// <summary>
-    /// The personal access token. Comes from user-secrets, the environment (<c>AzureDevOps__Pat</c>) or a secret file
-    /// (<c>/run/secrets/AzureDevOps__Pat</c>); never from committed configuration, never logged, never sent to the browser.
+    ///     The personal access token. Comes from user-secrets, the environment (<c>AzureDevOps__Pat</c>) or a secret file
+    ///     (<c>/run/secrets/AzureDevOps__Pat</c>); never from committed configuration, never logged, never sent to the browser.
     /// </summary>
     public string Pat { get; set; } = string.Empty;
 }

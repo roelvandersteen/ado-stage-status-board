@@ -31,19 +31,9 @@ internal static class AdoServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Fails at startup, with a pointer to the docs, instead of at the first refresh.</summary>
-    internal static void ValidateConfiguration(IConfigurationSection azureDevOps)
-    {
-        if (string.IsNullOrWhiteSpace(azureDevOps[nameof(AzureDevOpsOptions.Pat)]))
-        {
-            throw new InvalidOperationException(
-                $"No Azure DevOps personal access token configured ({AzureDevOpsOptions.SectionName}:{nameof(AzureDevOpsOptions.Pat)}). See docs/running.md.");
-        }
-    }
-
     /// <summary>
-    /// Why the token cannot be valid, without revealing anything about it; null when it looks fine. A token never
-    /// contains whitespace: a trailing line break usually comes from how the secret file was written.
+    ///     Why the token cannot be valid, without revealing anything about it; null when it looks fine. A token never
+    ///     contains whitespace: a trailing line break usually comes from how the secret file was written.
     /// </summary>
     internal static string? DescribePatProblem(string? pat)
     {
@@ -58,5 +48,15 @@ internal static class AdoServiceCollectionExtensions
         }
 
         return pat.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)) ? "contains whitespace or control characters" : null;
+    }
+
+    /// <summary>Fails at startup, with a pointer to the docs, instead of at the first refresh.</summary>
+    internal static void ValidateConfiguration(IConfigurationSection azureDevOps)
+    {
+        if (string.IsNullOrWhiteSpace(azureDevOps[nameof(AzureDevOpsOptions.Pat)]))
+        {
+            throw new InvalidOperationException(
+                $"No Azure DevOps personal access token configured ({AzureDevOpsOptions.SectionName}:{nameof(AzureDevOpsOptions.Pat)}). See docs/running.md.");
+        }
     }
 }
