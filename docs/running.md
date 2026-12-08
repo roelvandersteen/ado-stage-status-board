@@ -100,6 +100,24 @@ secret first:
 podman secret rm AzureDevOps__Pat
 ```
 
+### Check the setup
+
+Run the image once with `--check` to test the setup without starting the board. Use the same secret, volume and
+environment as above, and optionally a run or pipeline URL to test the token with:
+
+```pwsh
+podman run --rm `
+  --secret AzureDevOps__Pat,target=/run/secrets/AzureDevOps__Pat `
+  -v "$HOME/.certs:/certs:ro" `
+  -e SSL_CERT_DIR=/etc/ssl/certs:/certs `
+  ghcr.io/roelvandersteen/ado-stage-status-board:latest `
+  --check 'https://dev.azure.com/<organization>/<project>/_build?definitionId=<id>'
+```
+
+It reports each extra trusted certificate, the certificate chain of the TLS connection to Azure DevOps, and whether
+the token can read the given pipeline or run. It exits with 0 when every check passes and 1 when one fails. The
+certificate and TLS checks also run without a token or URL.
+
 ### When Azure DevOps cannot be used
 
 When Azure DevOps rejects the token, or the TLS connection to it fails, the board shows one message above the tiles
