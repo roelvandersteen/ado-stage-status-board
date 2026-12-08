@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AdoStageStatusBoard.Core.Models;
+using AdoStageStatusBoard.Web.Tls;
 
 namespace AdoStageStatusBoard.Web.Ado;
 
@@ -10,12 +11,15 @@ namespace AdoStageStatusBoard.Web.Ado;
 /// feeds its rate-limit headers to <see cref="AdoRateLimitTracker" />. It never retries: the refresh scheduler decides
 /// when to call again.
 /// </summary>
-public sealed class AdoClient(HttpClient httpClient, AdoRateLimitTracker rateLimitTracker, ILogger<AdoClient> logger)
+public sealed class AdoClient(HttpClient httpClient, AdoRateLimitTracker rateLimitTracker, TlsDiagnostics tlsDiagnostics, ILogger<AdoClient> logger)
     : IAdoClient
 {
     internal const string ApiVersion = "api-version=7.1";
     internal const string MainBranch = "refs/heads/main";
     internal const string PatRejectedMessage = "Azure DevOps rejected the personal access token: it may have expired or lack the Build (Read) scope.";
+    internal const string UnreachableMessage = "Azure DevOps could not be reached.";
+    internal const string TlsFailedMessage =
+        "The secure connection to Azure DevOps failed, most likely because its certificate is not trusted. Behind a TLS-inspecting proxy? See docs/running.md.";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -52,9 +56,14 @@ public sealed class AdoClient(HttpClient httpClient, AdoRateLimitTracker rateLim
         {
             response = await httpClient.SendAsync(request, cancellationToken);
         }
+        catch (HttpRequestException exception) when (TlsDiagnostics.IsSecureConnectionFailure(exception))
+        {
+            tlsDiagnostics.ReportFailure(exception);
+            throw new AdoRequestException(TlsFailedMessage, null, exception);
+        }
         catch (HttpRequestException exception)
         {
-            throw new AdoRequestException("Azure DevOps could not be reached.", null, exception);
+            throw new AdoRequestException(UnreachableMessage, null, exception);
         }
 
         using (response)

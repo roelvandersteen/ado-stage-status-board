@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using AdoStageStatusBoard.Web.Endpoints;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
+using AdoStageStatusBoard.Web.Tls;
 using Serilog;
 
 namespace AdoStageStatusBoard.Web;
@@ -42,6 +43,7 @@ public sealed class Program
                 options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
             WebApplication app = builder.Build();
+            app.Services.GetRequiredService<TrustStoreInspector>().LogTrustConfiguration();
 
             if (!app.Environment.IsDevelopment())
             {

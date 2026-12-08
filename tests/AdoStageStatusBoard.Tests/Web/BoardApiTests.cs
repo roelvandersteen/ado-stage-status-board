@@ -9,6 +9,7 @@ using AdoStageStatusBoard.Tests.Web.Ado;
 using AdoStageStatusBoard.Web.Ado;
 using AdoStageStatusBoard.Web.Refresh;
 using AdoStageStatusBoard.Web.Security;
+using AdoStageStatusBoard.Web.Tls;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -194,7 +195,8 @@ public sealed class BoardApiTests : IClassFixture<BoardWebApplicationFactory>
     private static List<TimelineRecord> LoadRecordedTimeline()
     {
         var client = new AdoClient(new HttpClient(StubHttpMessageHandler.Json(Fixture.Read("timeline.json"))),
-            new AdoRateLimitTracker(TimeProvider.System), NullLogger<AdoClient>.Instance);
+            new AdoRateLimitTracker(TimeProvider.System), new TlsDiagnostics(TimeProvider.System, NullLogger<TlsDiagnostics>.Instance),
+            NullLogger<AdoClient>.Instance);
         return [.. client.GetTimelineAsync(Run, CancellationToken.None).GetAwaiter().GetResult()];
     }
 }
