@@ -31,6 +31,50 @@ public sealed class RunTrackerTests
     }
 
     [Fact]
+    public void TakeNext_RunNotYetDue_ClaimsIt()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        TrackedRun run = Assert.Single(_tracker.TakeDue());
+        run.InFlight = false;
+        run.NextRefreshAt = _time.GetUtcNow().AddMinutes(5);
+
+        // Act
+        TrackedRun? next = _tracker.TakeNext();
+
+        // Assert
+        Assert.Same(run, next);
+        Assert.True(run.InFlight);
+    }
+
+    [Fact]
+    public void TakeNext_OnlyRunInFlight_ReturnsNull()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        _tracker.TakeDue();
+
+        // Act & Assert
+        Assert.Null(_tracker.TakeNext());
+    }
+
+    [Fact]
+    public void MakeAllDue_RunScheduledLater_IsDueNow()
+    {
+        // Arrange
+        _tracker.Track([Run]);
+        TrackedRun run = Assert.Single(_tracker.TakeDue());
+        run.InFlight = false;
+        run.NextRefreshAt = _time.GetUtcNow().AddMinutes(5);
+
+        // Act
+        _tracker.MakeAllDue();
+
+        // Assert
+        Assert.Same(run, Assert.Single(_tracker.TakeDue()));
+    }
+
+    [Fact]
     public void Track_SameRunFromTwoBoards_SharesOneEntry()
     {
         // Arrange

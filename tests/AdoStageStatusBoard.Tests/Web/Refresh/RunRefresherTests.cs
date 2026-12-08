@@ -130,6 +130,24 @@ public sealed class RunRefresherTests
     }
 
     [Fact]
+    public async Task RefreshAsync_ConnectionProblem_MarksErrorAsConnectionProblem()
+    {
+        // Arrange
+        _client.GetRunAsync(Run, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<RunInfo>(new AdoRequestException("rejected", HttpStatusCode.Unauthorized)
+            {
+                ConnectionProblem = AdoConnectionProblem.PatRejected
+            }));
+        TrackedRun run = Tracked(Run);
+
+        // Act
+        await _refresher.RefreshAsync(run, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(run.Error!.IsConnectionProblem);
+    }
+
+    [Fact]
     public async Task RefreshAsync_UnexpectedException_ReportsGenericError()
     {
         // Arrange
@@ -189,7 +207,7 @@ public sealed class RunRefresherTests
     public void NextInterval_PermanentError_IsSlow(HttpStatusCode statusCode)
     {
         // Act & Assert
-        Assert.Equal(RunRefresher.PermanentErrorInterval, RunRefresher.NextInterval(null, new RunError("x", statusCode, DateTimeOffset.UnixEpoch)));
+        Assert.Equal(RunRefresher.PermanentErrorInterval, RunRefresher.NextInterval(null, new RunError("x", statusCode, DateTimeOffset.UnixEpoch, false)));
     }
 
     private TrackedRun Tracked(AdoReference reference) => new(reference, _time.GetUtcNow()) { InFlight = true };

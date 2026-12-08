@@ -21,7 +21,8 @@ internal static class BoardEndpoints
         return endpoints;
     }
 
-    private static Results<Ok<BoardResponse>, BadRequest<string>> GetBoard(BoardRequest request, RunTracker runTracker, AdoRateLimitTracker rateLimitTracker, TimeProvider timeProvider)
+    private static Results<Ok<BoardResponse>, BadRequest<string>> GetBoard(BoardRequest request, RunTracker runTracker, AdoRateLimitTracker rateLimitTracker,
+        AdoConnectionMonitor connectionMonitor, TimeProvider timeProvider)
     {
         IReadOnlyList<string> urls = request.Urls ?? [];
         if (urls.Count > MaxUrls || urls.Any(url => url is null || url.Length > MaxUrlLength))
@@ -57,7 +58,10 @@ internal static class BoardEndpoints
 
         AdoThrottleStatus throttle = rateLimitTracker.GetStatus();
         ThrottleView? throttleView = throttle.IsThrottled(now) ? new ThrottleView(throttle.PausedUntil, throttle.SlowdownFactor, throttle.Resource) : null;
-        return TypedResults.Ok(new BoardResponse(now, throttleView, runs));
+        ConnectionView? connectionView = connectionMonitor.GetStatus() is { } connection
+            ? new ConnectionView(connection.Problem, connection.Message, connection.Since, connection.RetryAt)
+            : null;
+        return TypedResults.Ok(new BoardResponse(now, throttleView, connectionView, runs));
     }
 
     internal static BoardRunView ToView(string input, TrackedRunView view)
@@ -80,6 +84,7 @@ internal static class BoardEndpoints
             snapshot?.Info.Status,
             snapshot?.FetchedAt,
             view.Error?.Message,
+            view.Error?.IsConnectionProblem ?? false,
             snapshot is null ? null : EvaluateAll(snapshot.Records));
     }
 
@@ -102,5 +107,5 @@ internal static class BoardEndpoints
         return stages;
     }
 
-    private static BoardRunView Rejected(string input, string error) => new(input, true, null, null, null, null, null, null, error, null);
+    private static BoardRunView Rejected(string input, string error) => new(input, true, null, null, null, null, null, null, error, false, null);
 }
