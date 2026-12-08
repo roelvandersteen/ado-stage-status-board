@@ -1,9 +1,11 @@
 using System.Net;
+using System.Security.Authentication;
 using System.Text;
 using AdoStageStatusBoard.Core.Models;
 using AdoStageStatusBoard.Core.Stages;
 using AdoStageStatusBoard.Tests.Fixtures;
 using AdoStageStatusBoard.Web.Ado;
+using AdoStageStatusBoard.Web.Tls;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -164,8 +166,25 @@ public sealed class AdoClientTests
         // Act & Assert
         var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
         Assert.Null(exception.StatusCode);
+        Assert.Equal(AdoClient.UnreachableMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task GetRunAsync_UntrustedCertificate_ThrowsTlsFailure()
+    {
+        // Arrange
+        AdoClient client = CreateClient(new StubHttpMessageHandler(_ => throw new HttpRequestException(HttpRequestError.SecureConnectionError,
+            "The SSL connection could not be established", new AuthenticationException("The remote certificate is invalid"))));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<AdoRequestException>(() => client.GetRunAsync(Run, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Null(exception.StatusCode);
+        Assert.Equal(AdoClient.TlsFailedMessage, exception.Message);
+        Assert.IsType<HttpRequestException>(exception.InnerException);
     }
 
     private AdoClient CreateClient(StubHttpMessageHandler handler) =>
-        new(new HttpClient(handler), _tracker, NullLogger<AdoClient>.Instance);
+        new(new HttpClient(handler), _tracker, new TlsDiagnostics(TimeProvider.System, NullLogger<TlsDiagnostics>.Instance), NullLogger<AdoClient>.Instance);
 }

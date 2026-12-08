@@ -1,3 +1,5 @@
+using AdoStageStatusBoard.Web.Tls;
+
 namespace AdoStageStatusBoard.Web.Ado;
 
 internal static class AdoServiceCollectionExtensions
@@ -13,12 +15,18 @@ internal static class AdoServiceCollectionExtensions
         services.Configure<AzureDevOpsOptions>(section);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AdoRateLimitTracker>();
+        services.AddSingleton<TlsDiagnostics>();
+        services.AddSingleton<TrustStoreInspector>();
         services.AddTransient<PatAuthenticationHandler>();
         services.AddHttpClient<IAdoClient, AdoClient>(client =>
             {
                 client.Timeout = RequestTimeout;
                 client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("ado-stage-status-board");
+            })
+            .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
+            {
+                SslOptions = { RemoteCertificateValidationCallback = provider.GetRequiredService<TlsDiagnostics>().ValidateServerCertificate }
             })
             .AddHttpMessageHandler<PatAuthenticationHandler>();
         return services;
